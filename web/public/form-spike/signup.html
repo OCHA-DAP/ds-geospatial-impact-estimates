@@ -17,7 +17,7 @@
 </head><body><div class="wrap">
 <header class="hero"><p class="eyebrow">throwaway spike · registration</p>
 <h1 id="title">Register as a provider</h1>
-<p id="lead">Pick your organisation if it is already registered and ask its members to add you, or register a new organisation. Either way the sign-in link comes by email.</p></header>
+<p id="lead">Pick your organisation if it is already registered, or register a new one. Either way you sign yourself up, and the sign-in link comes by email.</p></header>
 <main>
 <p class="topnav"><a href="/form-spike/providers.html">← Sign in</a> · <a href="/form-spike/dashboard.html">Your organisation</a></p>
 <div id="session" class="auth">checking for a session …</div>
@@ -48,13 +48,13 @@
 <div><label for="contact_name">Your name</label><input type="text" name="contact_name" id="contact_name" placeholder="so colleagues know who is asking" required></div>
 <div><label for="contact">Your email · this becomes your sign-in address</label><input type="email" name="contact" id="contact" placeholder="you@organisation.org" required></div>
 </div>
-<p class="help">Use a mailbox you can open now: the sign-in link arrives there once you are a member.</p>
+<p class="help">Use a mailbox you can open now: the sign-in link arrives there straight away.</p>
 </div>
 </fieldset>
 <button class="btn" id="go" type="submit">Continue</button>
 <p id="msg"></p>
 <p class="help" data-show="mode=new">What happens: the organisation record and your address are written to the registry (spike: a folder on dev storage), Listmonk gets a subscriber record for the address so it can relay mail to it (no list, no campaigns), and a sign-in link is sent to that one address. Spike shortcut: no staff approval before you can submit; the real build has one.</p>
-<p class="help" data-show="mode=join">What happens: each current member of the organisation gets one email with your name and address and a button to open the platform. When one of them adds you, your sign-in link arrives. Nothing is written until then.</p>
+<p class="help" data-show="mode=join">What happens: your address is added to the organisation's member list in the registry (spike: a folder on dev storage), Listmonk gets a subscriber record for it so it can relay mail (no list, no campaigns), and a sign-in link is sent to that one address. Spike shortcut: nobody approves the join; the real build has the organisation or staff accept it.</p>
 </form>
 </main></div>
 <script>
@@ -71,8 +71,8 @@ function apply() {
   for (const el of document.querySelectorAll("[data-show]")) { const [k, list] = el.dataset.show.split("="); el.classList.toggle("on", list.split("|").includes(val(k))); }
   if (F.licence.value === "restricted") { F.public.value = "no"; F.public.disabled = true; } else { F.public.disabled = false; }
   const org = ORGS.find((o) => o.slug === pick);
-  if (org) $("joinhelp").textContent = `${org.name} (${org.type}) is registered with ${org.members} ${org.members === 1 ? "member" : "members"}. Fill in your details and send them a request to add you.`;
-  $("go").textContent = editing ? "Save changes and email me a sign-in link" : mode === "join" ? `Request to join ${org ? org.name : ""}` : mode === "new" ? "Register and email me a sign-in link" : "Continue";
+  if (org) $("joinhelp").textContent = `${org.name} (${org.type}) is registered with ${org.members} ${org.members === 1 ? "member" : "members"}. Fill in your details to join it; your sign-in link follows by email.`;
+  $("go").textContent = editing ? "Save changes and email me a sign-in link" : mode === "join" ? `Join ${org ? org.name : ""} and email me a sign-in link` : mode === "new" ? "Register and email me a sign-in link" : "Continue";
   $("go").disabled = mode === "pick";
 }
 F.addEventListener("input", apply); F.addEventListener("change", apply);
@@ -120,7 +120,7 @@ F.addEventListener("submit", async (ev) => {
       d = await post("/api/signup", o);
       if (d.joinable && !editing) { const opt = [...$("orgpick").options].find((x) => x.value === d.slug); if (opt) { $("orgpick").value = d.slug; apply(); } }
     }
-    $("msg").className = d.ok ? "ok" : "bad"; $("msg").textContent = d.message + (d.ok && mode === "new" ? " The link opens your organisation page." : "");
+    $("msg").className = d.ok ? "ok" : "bad"; $("msg").textContent = d.message + (d.ok ? " The link opens your organisation page." : "");
   } catch (e) { $("msg").className = "bad"; $("msg").textContent = "Request failed: " + e; }
   $("go").disabled = false;
 });

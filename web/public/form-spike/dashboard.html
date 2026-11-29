@@ -11,10 +11,8 @@
 table.subs th { white-space:nowrap; } table.subs td { font-size:13px; } table.subs td.num { text-align:right; font-variant-numeric:tabular-nums; }
 table.subs a { color:var(--b7); } .st { font-size:11px; font-weight:500; padding:2px 7px; border-radius:4px; background:var(--n1); color:var(--n8); } .st.final { background:var(--b1); color:var(--b8); }
 .empty { border:1px dashed var(--n2); padding:18px; color:var(--n7); font-size:14px; margin:0 0 1rem; }
-.members li { margin:0 0 4px; font-size:13.5px; } .members button { font:inherit; font-size:12px; background:none; border:0; color:var(--w6); cursor:pointer; padding:0 4px; }
-.addm { display:grid; grid-template-columns:1fr 1.4fr auto; gap:10px; align-items:end; margin:8px 0 4px; max-width:720px; } .addm .btn { margin:0 0 1px; }
-#mmsg { font-size:13px; margin:4px 0 0; min-height:1.2em; } #mmsg.ok { color:var(--b7); } #mmsg.bad { color:var(--w6); }
-@media (max-width:640px) { .addm { grid-template-columns:1fr; } table.subs { font-size:12px; } }
+.members li { margin:0 0 4px; font-size:13.5px; }
+@media (max-width:640px) { table.subs { font-size:12px; } }
 </style>
 </head><body><div class="wrap">
 <header class="hero"><p class="eyebrow">OCHA Centre for Humanitarian Data · Data Science · throwaway spike</p>
@@ -32,14 +30,8 @@ table.subs a { color:var(--b7); } .st { font-size:11px; font-weight:500; padding
 <div id="subs">loading …</div>
 
 <h2>Members</h2>
-<p class="help">Anyone listed here can sign in with their address and submit for the organisation. Adding someone emails them a sign-in link straight away.</p>
+<p class="help">Everyone who signed up under this organisation. Each of them can sign in with their own address and submit for it. A colleague joins by picking the organisation on the registration page; nobody adds anyone else.</p>
 <ul class="members" id="members"></ul>
-<form class="addm" id="addf" onsubmit="return false">
-<div><label for="mname">Name</label><input type="text" id="mname" placeholder="colleague's name" required></div>
-<div><label for="memail">Email</label><input type="email" id="memail" placeholder="colleague@organisation.org" required></div>
-<div><button class="btn" id="madd" type="submit">Add member</button></div>
-</form>
-<p id="mmsg"></p>
 </div>
 </main></div>
 <script>
@@ -51,7 +43,7 @@ const fmtN = (v) => (v === undefined || v === "" || v === null || isNaN(Number(v
 const linkCell = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : '<span class="muted">none</span>';
 let ME = null;
 function renderMembers(ms) {
-  $("members").innerHTML = ms.map((m) => `<li><b>${esc(m.name || "")}</b> ${esc(m.email)}${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""} <button type="button" data-rm="${esc(m.email)}" title="remove">remove</button></li>`).join("");
+  $("members").innerHTML = ms.map((m) => `<li><b>${esc(m.name || "")}</b> ${esc(m.email)}${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""}</li>`).join("");
 }
 function renderSubs(d) {
   if (!d.ok) { $("subs").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load submissions</span> ${esc(d.message)}</div>`; return; }
@@ -74,17 +66,5 @@ function renderSubs(d) {
   renderMembers(d.members || []); $("body").hidden = false;
   renderSubs(await api("/api/submissions"));
 })();
-$("addf").addEventListener("submit", async (ev) => {
-  ev.preventDefault(); $("madd").disabled = true; $("mmsg").className = ""; $("mmsg").textContent = "adding …";
-  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "add", name: $("mname").value, email: $("memail").value }) });
-  $("mmsg").className = d.ok ? "ok" : "bad"; $("mmsg").textContent = d.message; if (d.ok) { renderMembers(d.members); $("mname").value = ""; $("memail").value = ""; }
-  $("madd").disabled = false;
-});
-$("members").addEventListener("click", async (ev) => {
-  const b = ev.target.closest("button[data-rm]"); if (!b) return;
-  if (!confirm(`Remove ${b.dataset.rm} from the organisation?`)) return;
-  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "remove", email: b.dataset.rm }) });
-  $("mmsg").className = d.ok ? "ok" : "bad"; $("mmsg").textContent = d.message; if (d.ok) { if (b.dataset.rm === ME) { location.href = "/api/logout"; return; } renderMembers(d.members); }
-});
 </script>
 </body></html>
