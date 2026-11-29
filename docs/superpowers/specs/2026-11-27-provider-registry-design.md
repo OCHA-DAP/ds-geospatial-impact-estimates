@@ -2,8 +2,10 @@
 
 **Date:** 2026-11-27
 **Status:** reviewed 2026-11-27 (a colleague's review on issue #183, with the factual points
-checked against Microsoft's documentation and the team's records). Decisions 1, 2, 3, 5 and 6
-below are taken; 4 and the hosting choice (ADR-0045) stay open. Nothing built from it yet.
+checked against Microsoft's documentation and the team's records). Decisions 1 to 6 below are
+taken (4 on 2026-11-29: build on the identity seam now, both sign-in routes requested from
+OICT, the production provider chosen when they answer); the hosting choice (ADR-0045) stays
+open. Nothing built from it yet.
 **Driver:** the form spike (branch `spike/form-auth`, PR #174) proved the provider experience:
 organisation sign-up, members, emailed sign-in, the three-level submission form, records on
 blob. It was built as a throwaway. This document is the design for promoting it into the
@@ -52,8 +54,10 @@ review's own wording is on the issue.
    registered organisations with similar names. *Assumed, to confirm:* a join request needs
    approval; picking from the list alone is not enough, since with self-service sign-up
    anyone could otherwise submit as any listed organisation.
-4. **Sign-in option A or B.** Open. The review's advice: request both and decide when OICT
-   has answered, and test guests first, because guests are in the approved architecture and
+4. **Sign-in option A or B.** Taken on 2026-11-29: build now on the identity seam
+   (ADR-0043) with the emailed link on the preview, request both routes from OICT, and choose
+   the production provider when OICT has answered. The review's advice was to request both
+   and test guests first, because guests are in the approved architecture and
    a test registration with guests in the audience was requested on 25 November for the
    submission test site, while B2C would change the approved architecture and needs the
    task force's second approval. The approved architecture names the UN's Entra ID as the
@@ -64,8 +68,12 @@ review's own wording is on the issue.
    registry still cannot sign in until a registration owner adds them to the group. Under A
    the group gates sign-in and the registry decides what a signed-in person may do; under B
    the registry does both. Question back to the review: will the submission test
-   registration be assignment-required? Nobody has read the pre-approved domain list yet;
-   if the main partners are on it, staff can invite them directly.
+   registration be assignment-required? The pre-approved domain list has since been read (it is
+   UN-internal and is not reproduced here). Under A, every provider whose domain is not on
+   it needs a per-person approval ticket, and enough of the expected providers fall in that
+   group that per-person tickets do not work for self-service registration. That is why B
+   is requested alongside A rather than after it: A for the providers the list covers, B
+   for the rest.
 5. **When the interim reaches the production host.** Taken: the emailed-link sign-in stays
    on a preview with test data, and the provider side merges to the production host only
    once the UN sign-in is in place. Until then `STORE=prod` raises. The dev credentials

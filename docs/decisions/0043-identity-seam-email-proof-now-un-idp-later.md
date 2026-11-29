@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: 2026-11-27
 deciders: Zack Arno
 ---
@@ -64,5 +64,8 @@ membership, approvals and records are ours in every case and are built once.
 
 sign-in research of 2026-11-25 (options A and B, both need the Standard plan: ADR-0045).
 Design: `docs/superpowers/specs/2026-11-27-provider-registry-design.md`. Reviewed on issue
-#183 on 2026-11-27: the seam and the records keyed on our own user id were agreed. Revisit
-when the test registration arrives, and again before the production registration.
+#183 on 2026-11-27: the seam and the records keyed on our own user id were agreed. Accepted
+on 2026-11-29: the build starts on the seam with the emailed proof on the preview; tenant
+guests (requested 25 November) and the external-identity route are both asked of OICT, and
+the production provider is chosen when they answer. Revisit when the test registration
+arrives, and again before the production registration.
