@@ -1,6 +1,6 @@
 ---
-status: "proposed"
-date: 2026-11-27
+status: "accepted"
+date: 2026-12-02
 deciders: Zack Arno
 consulted: Tristan Downing (review on issue #183)
 ---
@@ -40,10 +40,17 @@ registration (with guests in the audience) requested on 25 November.
 
 ## Decision Outcome
 
-Proposed: option 2. The hostname, the plan and the registration already exist for it, and the
-viewer keeps its Free plan and its own deploy. Not yet taken because it changes an app another
-team member manages: its deployment source moves from the placeholder repository to this one,
-and its registration's reply URLs are set for it. To confirm with the review before acting.
+Option 2. The plan and the registration already exist for it, and the viewer keeps its Free
+plan and its own deploy.
+
+How it was taken. On 1 December, with the hostname still wrong (under unocha.org, not
+datascience.unocha.org) and the policy on using the new site unclear, the decision was to stay
+on the viewer's app and bundle secrets into the package for a while longer. On 2 December the
+app's owner cleared deploying to it and said the subdomain change is trivial, so the proof of
+concept moved the same day: deployment key reset into this repository, secrets as application
+settings, `cda-deploy.yml` deploying web plus API. The public viewer pointer on the Pages hub
+went back to the App Service at the same time, so the viewer's Static Web App is now the
+development copy only.
 
 ### Consequences
 

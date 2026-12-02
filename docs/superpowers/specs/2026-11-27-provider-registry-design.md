@@ -103,9 +103,9 @@ review's own wording is on the issue.
   preconfigured sign-in providers and no linked backend. A custom provider (UN tenant or UN
   B2C) and a linked App Service both need Standard. Custom domains: two on Free, six on
   Standard. A Standard Static Web App for the submission side already exists, created by
-  OCHA's technical support on 26 November with a hostname under unocha.org attached and a
-  placeholder deployed from another repository; whether the provider side deploys there or
-  the viewer's app is upgraded is ADR-0045.
+  OCHA's technical support on 26 November; since 2 December the provider side deploys there
+  from this repository, with secrets as application settings (ADR-0045). The hostname under
+  datascience.unocha.org is still to be attached.
 - **UN sign-in waits on app registrations, not on the architecture review.** The platform's
   architecture review was approved on 23 November 2026. (The first draft of this document
   and of ADR-0043 said it was still pending; that was wrong.) Test registrations were
@@ -134,7 +134,7 @@ review's own wording is on the issue.
 
 | Part | Interim (buildable now) | Target (after IT grants) | What changes |
 |---|---|---|---|
-| Front end | Static Web App, Free, generated hostname | Same app, Standard, `<name>.datascience.unocha.org` | Plan and DNS only |
+| Front end | The CDA submission Static Web App, Standard, generated hostname (since 2 Dec) | Same app under `<name>.datascience.unocha.org` | DNS only |
 | API | Python 3.11 managed Functions (HTTP only), `azure-storage-blob` directly | The same Python code on the App Service in the shared plan, VNet-integrated, linked as the SWA backend so `/api` stays same-origin, with ocha-stratus and Postgres behind the repository interface | Host and repository implementation; no port; URL paths unchanged |
 | Identity proof | Emailed single-use link, our session cookie | UN identity provider through the SWA custom provider; SWA session | The code behind one function (ADR-0043) |
 | Registry | Blob JSON repository with ETag concurrency, dev account | Postgres, team server, by private IP | Repository implementation (ADR-0044) |
@@ -229,7 +229,7 @@ to app settings (O1, O2).
 | Request | To whom | Unlocks |
 |---|---|---|
 | DNS record `<name>.datascience.unocha.org` → the app | OCHA technical support | Clean hostname; stable redirect URI for the app registration |
-| A Standard Static Web App for the provider site | Either the existing Standard test app (the team's), or upgrading the viewer's app ourselves via PIM Contributor (about USD 9/month) | Custom sign-in provider; linked backend; six domains. ADR-0045 |
+| A Standard Static Web App for the provider site | Done 2 Dec: the existing Standard test app, deploying from this repository | Custom sign-in provider; linked backend; six domains. ADR-0045 |
 | VNet integration of the App Service | OICT (to request now) | Python API reaching Postgres; the registry target |
 | Architecture review | Approved 23 November 2026 | App registrations (requested); the production registration also needs the security assessment and the second approval |
 | App registration (option A requested 25 November for the test site; B not requested) | OICT via Unite | UN sign-in through the custom provider: test first, production after the assessment |
