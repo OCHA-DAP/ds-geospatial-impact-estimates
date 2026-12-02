@@ -4,6 +4,7 @@
 interface ImportMetaEnv {
   readonly VITE_TOKEN_URL?: string;
   readonly VITE_API_BASE?: string;
+  readonly VITE_PROVIDERS?: string; // "1" on the CDA submission app build only: shows the provider link
 }
 
 interface ImportMeta {

@@ -1,19 +1,19 @@
-// Throwaway spike. Secrets come from secrets.json, written by the PR workflow from repository
-// secrets at deploy time (the spike cannot set Static Web App settings). Never committed.
+// Secrets are the Static Web App's application settings, which reach the managed Function as
+// environment variables (set with `az staticwebapp appsettings set`; copied to preview
+// environments too). Nothing is bundled with the code. This is the seam: swapping the secret
+// store later means changing this one function.
 const crypto = require("crypto");
-const fs = require("fs");
-const path = require("path");
 
-const SECRETS_PATH = path.join(__dirname, "..", "secrets.json");
+const SETTINGS = { listmonk_base_url: "LISTMONK_BASE_URL", listmonk_user: "LISTMONK_USER", listmonk_key: "LISTMONK_KEY",
+  listmonk_manage_user: "LISTMONK_MANAGE_USER", listmonk_manage_key: "LISTMONK_MANAGE_KEY", signing_secret: "SIGNING_SECRET", blob_sas: "BLOB_SAS" };
 let SECRETS = null;
 function secrets() {
   if (SECRETS) return SECRETS;
-  if (!fs.existsSync(SECRETS_PATH)) throw new Error("secrets.json missing: the deploy workflow did not write it");
-  SECRETS = JSON.parse(fs.readFileSync(SECRETS_PATH, "utf8"));
-  if (SECRETS.blob_sas) SECRETS.blob_sas = SECRETS.blob_sas.replace(/^\?/, ""); // team SAS values carry a leading ?
-  for (const k of ["listmonk_base_url", "listmonk_user", "listmonk_key", "signing_secret", "listmonk_manage_user", "listmonk_manage_key", "blob_sas"]) {
-    if (!SECRETS[k]) throw new Error(`secrets.json is missing ${k}`);
-  }
+  const s = {}, missing = [];
+  for (const [k, name] of Object.entries(SETTINGS)) { if (process.env[name]) s[k] = process.env[name]; else missing.push(name); }
+  if (missing.length) throw new Error(`application setting(s) not set on the Static Web App: ${missing.join(", ")}`);
+  s.blob_sas = s.blob_sas.replace(/^\?/, ""); // team SAS values carry a leading ?
+  SECRETS = s;
   return SECRETS;
 }
 
@@ -183,10 +183,11 @@ function sessionFrom(req) {
 function setCookie(value, maxAge) {
   return `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 }
-// Hosts an emailed link may point at: this Static Web App's production and PR-preview hostnames.
+// Hosts an emailed link may point at: the CDA submission app's generated hostname, its PR
+// previews (numeric suffix), and its custom domain, with or without the datascience label.
 // Static Web Apps overwrites x-ms-original-url itself (verified: a client-supplied value is
 // replaced), so this allowlist is defence in depth, not the only barrier.
-const SITE_HOST = /^ashy-sea-03134990f(-\d+)?(\.[a-z0-9]+)*\.azurestaticapps\.net$/;
+const SITE_HOST = /^(witty-pond-0f3e2c70f(-\d+)?(\.[a-z0-9]+)*\.azurestaticapps\.net|cda-submission-test(\.datascience)?\.unocha\.org)$/;
 function origin(req) {
   // Inside a managed Function the Host header is the Function app's internal
   // <guid>.azurewebsites.net, which must never appear in an emailed link (Safe Browsing flags it
