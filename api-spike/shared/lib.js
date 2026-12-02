@@ -80,6 +80,7 @@ async function ensureSubscriber(email, name) {
   const r = await fetch(`${secrets().listmonk_base_url}/subscribers`, { method: "POST",
     headers: { Authorization: manageAuthHeader(), "Content-Type": "application/json" },
     body: JSON.stringify({ email, name, status: "enabled", lists: [], attribs: SUBSCRIBER_TAG, preconfirm_subscriptions: true }) });
+  if (r.status === 409) return "exists"; // Listmonk has the address already (its search missed it: see findSubscriber); the relay can deliver, which is all we need
   if (!r.ok) throw new Error(`Listmonk subscriber create failed: HTTP ${r.status} ${(await r.text()).slice(0, 200)}`);
   return "created";
 }
