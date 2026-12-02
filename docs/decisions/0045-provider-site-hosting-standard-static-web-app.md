@@ -48,9 +48,12 @@ datascience.unocha.org) and the policy on using the new site unclear, the decisi
 on the viewer's app and bundle secrets into the package for a while longer. On 2 December the
 app's owner cleared deploying to it and said the subdomain change is trivial, so the proof of
 concept moved the same day: deployment key reset into this repository, secrets as application
-settings, `cda-deploy.yml` deploying web plus API. The public viewer pointer on the Pages hub
-went back to the App Service at the same time, so the viewer's Static Web App is now the
-development copy only.
+settings, `cda-deploy.yml` deploying `provider-site/` (the provider pages alone, the root is
+the sign-in page; the viewer is not part of this app) plus the API. The app's deployment
+authorization was changed from GitHub identity to deployment token so the workflow deploys
+with the key alone, and the hostname cda-submission-test.unocha.org was attached. The public
+viewer pointer on the Pages hub went back to the App Service at the same time, so the viewer's
+Static Web App is now the development copy only.
 
 ### Consequences
 
