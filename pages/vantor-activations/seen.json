@@ -411,6 +411,130 @@
   "seen": "2026-07-03",
   "source": "metadata"
  },
+ "Mexico-Hurricane-Simon-Oct-2026/B030001101503B10": {
+  "seen": "2026-10-13",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B030001101503C10": {
+  "seen": "2026-10-13",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B030001101583910": {
+  "seen": "2026-10-16",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B0300011016ABD10": {
+  "seen": "2026-10-23",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B040001100DEDE10": {
+  "seen": "2026-10-16",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B040001100E0ED10": {
+  "seen": "2026-10-17",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B040001100E0F910": {
+  "seen": "2026-10-17",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B0500011009C4110": {
+  "seen": "2026-10-14",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B1100011014C9310": {
+  "seen": "2026-10-11",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B1100011015A1310": {
+  "seen": "2026-10-24",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101505310": {
+  "seen": "2026-10-14",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101505410": {
+  "seen": "2026-10-14",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101505510": {
+  "seen": "2026-10-14",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101505610": {
+  "seen": "2026-10-14",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101516210": {
+  "seen": "2026-10-15",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B120001101516310": {
+  "seen": "2026-10-15",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B12000110156B210": {
+  "seen": "2026-10-20",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101414210": {
+  "seen": "2026-10-11",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101414710": {
+  "seen": "2026-10-11",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101475110": {
+  "seen": "2026-10-15",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101475210": {
+  "seen": "2026-10-15",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101475310": {
+  "seen": "2026-10-15",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B130001101475410": {
+  "seen": "2026-10-16",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B13000110148A310": {
+  "seen": "2026-10-16",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B13000110155FD10": {
+  "seen": "2026-10-25",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B140001101427C10": {
+  "seen": "2026-10-20",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B14000110143C810": {
+  "seen": "2026-10-21",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B140001101440E10": {
+  "seen": "2026-10-21",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B140001101453810": {
+  "seen": "2026-10-22",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B150001102120110": {
+  "seen": "2026-10-16",
+  "source": "observed"
+ },
+ "Mexico-Hurricane-Simon-Oct-2026/B150001102133110": {
+  "seen": "2026-10-17",
+  "source": "observed"
+ },
  "Nepal-Flooding-Aug-2026/10300100C86CED00": {
   "seen": "2026-08-27",
   "source": "metadata"
@@ -582,6 +706,30 @@
  "Spokane-Washington-Wildfire-Aug-2026/B120001100FCD810": {
   "seen": "2026-08-08",
   "source": "metadata"
+ },
+ "Tibet-Earthquake-Oct-2026/B040001101034010": {
+  "seen": "2026-10-29",
+  "source": "observed"
+ },
+ "Tibet-Earthquake-Oct-2026/B110001101732410": {
+  "seen": "2026-11-06",
+  "source": "observed"
+ },
+ "Tibet-Earthquake-Oct-2026/B13000110169DA10": {
+  "seen": "2026-10-29",
+  "source": "observed"
+ },
+ "Tibet-Earthquake-Oct-2026/B150001102071810": {
+  "seen": "2026-10-30",
+  "source": "observed"
+ },
+ "Tibet-Earthquake-Oct-2026/B1600011028DCE10": {
+  "seen": "2026-10-31",
+  "source": "observed"
+ },
+ "Tibet-Earthquake-Oct-2026/B160001102901710": {
+  "seen": "2026-11-02",
+  "source": "observed"
  },
  "Typhoon-Gezani-Feb-2026/1030010122291A00": {
   "seen": "2026-02-12",

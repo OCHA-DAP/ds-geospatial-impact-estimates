@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Geospatial Impact Estimates — OCHA Centre for Humanitarian Data</title>
-<meta name="description" content="Rapid satellite damage and population-exposure estimates for sudden-onset disasters, and the evaluation of how far they can be trusted.">
+<meta name="description" content="Rapid satellite damage estimates for sudden-onset disasters, the evaluation of how far they can be trusted, and the open flood-label corpora behind them.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
@@ -19,8 +19,10 @@
       <p class="eyebrow">OCHA Centre for Humanitarian Data</p>
       <h1>Geospatial Impact Estimates</h1>
       <p>After a sudden-onset disaster, several agencies publish rapid satellite estimates of
-         what has been damaged — and they disagree. This work builds those estimates, and
-         measures how far they can be trusted before they inform a response.</p>
+         what has been damaged — and they disagree. This work measures how far those estimates
+         can be trusted before they inform a response, assembles the open flood-label corpora
+         that training and evaluation depend on, and tracks the imagery that makes any of it
+         possible.</p>
     </div>
   </header>
 
@@ -28,79 +30,12 @@
     <p class="label">Analysis &amp; tools</p>
     <div class="grid">
 
-      <a class="k" href="himalaya-facet-watch/">
-        <h2>Central Himalaya — experimental facet watch analyses</h2>
-        <p>2,576 computed steep-glacier faces across the central Himalaya (82–89°E), colored
-           by their 2026-season morning-radar anomaly ranked against 2020–25 history, with
-           the validated detector run on the worst-ranked faces. Built by GEE batch export;
-           a rank against the past, not a prediction.</p>
-        <span class="foot"><em>/himalaya-facet-watch/</em></span>
-      </a>
-
-      <a class="k" href="langtang-facet-watch/">
-        <h2>Langtang facet watch — live status map</h2>
-        <p>580 computed steep-glacier faces in the Langtang region, each colored by its
-           recent morning-radar anomaly ranked against 2020–25 history. Snapshot dashboard
-           built on the SAR precursor analysis; a rank against the past, not a prediction.</p>
-        <span class="foot"><em>/langtang-facet-watch/</em></span>
-      </a>
-
-      <a class="k" href="langtang-sar-precursors/">
-        <h2>Nepal glacier collapse — SAR precursor analysis</h2>
-        <p>Six years of Sentinel-1 radar over the Langtang Lirung face that collapsed on
-           26 Aug 2026: a morning-pass melt anomaly visible four months out, a 45-face
-           false-alarm test, and an offset-tracking null. One page, plain-language
-           walkthrough with expandable technical panels.</p>
-        <span class="foot"><em>/langtang-sar-precursors/</em></span>
-      </a>
-
-      <a class="k" href="slides/aa-cell-briefing-public/">
-        <h2>Analysis of EQ Damage Products: Presentation to A&amp;A Cell 11 Aug 2026</h2>
-        <p>Satellite building-damage products from the M7.5 Venezuela earthquake, evaluated
-           against expert references: what arrived, what the products can and cannot support,
-           and what actually works.</p>
-        <span class="foot"><em>/slides/aa-cell-briefing-public/</em></span>
-      </a>
-
-      <a class="k" href="slides/aa-cell-briefing/">
-        <h2>Damage evaluation — A&amp;A Cell briefing<span class="chip chip-gate">Passphrase</span></h2>
-        <p>Five-slide briefing for the A&amp;A Cell, 11 August 2026: the headline results of the
-           damage product evaluation, with the full deck as backup slides.</p>
-        <span class="foot"><em>/slides/aa-cell-briefing/</em></span>
-      </a>
-
-      <a class="k" href="slides/damage-evaluation/">
-        <h2>Damage evaluation — full results deck<span class="chip chip-gate">Passphrase</span></h2>
-        <p>Six rapid building-damage products released after the M7.5 Venezuela earthquake,
-           scored against three reference datasets chosen for their non-overlapping blind
-           spots. The complete results deck.</p>
-        <span class="foot"><em>/slides/damage-evaluation/</em></span>
-      </a>
-
-      <a class="k" href="story-v4/">
-        <h2>How satellite damage assessment can effectively support relief operations — scroll story v4<span class="chip chip-gate">Passphrase</span></h2>
-        <p>For external review</p>
-        <span class="foot"><em>/story-v4/</em></span>
-      </a>
-
-      <a class="k" href="story-v3/">
-        <h2>How satellite damage assessment can effectively support relief operations — scroll story v3<span class="chip chip-gate">Passphrase</span></h2>
-        <p>Under internal review</p>
-        <span class="foot"><em>/story-v3/</em></span>
-      </a>
-
-      <a class="k" href="brief/">
-        <h2>Damage evaluation — technical brief<span class="chip chip-gate">Passphrase</span></h2>
-        <p>The condensed companion to the write-up: the three questions a coordinator would ask,
-           answered with the headline figures, plus the full method appendix.</p>
-        <span class="foot"><em>/brief/</em></span>
-      </a>
-
-      <a class="k" href="manuscript/">
-        <h2>Damage evaluation — technical write-up<span class="chip chip-gate">Passphrase</span></h2>
-        <p>The manuscript behind the deck: matching basis, per-product scores, and the negative
-           results that shaped the method.</p>
-        <span class="foot"><em>/manuscript/</em></span>
+      <a class="k" href="venezuela-earthquake-2026/">
+        <h2>Venezuela Earthquake 2026</h2>
+        <p>The damage-product evaluation after the M7.5 earthquake: the scroll story, the
+           technical brief and the multi-event damage exposure viewer, with the briefings,
+           results deck, write-up and earlier versions one level down in an archive.</p>
+        <span class="foot"><em>/venezuela-earthquake-2026/</em></span>
       </a>
 
       <a class="k" href="vantor-activations/">
@@ -111,59 +46,48 @@
         <span class="foot"><em>/vantor-activations/</em></span>
       </a>
 
-      <a class="k" href="flood-labels/">
-        <h2>Flood labels — CEMS + UNOSAT viewer</h2>
-        <p>Both flood-label corpora on one globe: 2,715 CEMS label sets from 283 activations
-           (2012–) and 867 UNOSAT label sets from 180 flood and cyclone events (2014–), each with
-           its acquisition interval. Water at acquisition and flood extent drawn separately;
-           filter by source, region, country and period; step through an event acquisition by
-           acquisition.</p>
-        <span class="foot"><em>/flood-labels/</em></span>
+      <a class="k" href="cems-unosat/">
+        <h2>CEMS-UNOSAT</h2>
+        <p>The two public flood-label corpora, Copernicus EMS rapid mapping and UNOSAT, harvested
+           and catalogued: the combined label viewer, the CEMS archive ledger, and the
+           superseded CEMS-only viewer.</p>
+        <span class="foot"><em>/cems-unosat/</em></span>
       </a>
 
-      <a class="k" href="cems-flood-labels/">
-        <h2>CEMS flood labels — viewer</h2>
-        <p>The flood label corpus on a globe: 2,715 observed flood extents from 283 CEMS
-           activations, 2012–present, each with per-image acquisition times. Filter by
-           region, country and period; step through an event acquisition by acquisition.</p>
-        <span class="foot"><em>/cems-flood-labels/</em></span>
+      <a class="k" href="damage-analysis-platform/">
+        <h2>Damage Analysis Platform</h2>
+        <p>The next-event coordination platform: providers register once, describe each
+           satellite damage product once, and send a delivery note each time they ship, with the
+           files on HDX. Currently a working proof of concept of the provider side, open for
+           colleagues to try.</p>
+        <span class="foot"><em>/damage-analysis-platform/</em></span>
       </a>
 
-      <a class="k" href="cems-flood-archive/">
-        <h2>CEMS flood archive — harvest ledger</h2>
-        <p>Every Copernicus EMS Rapid Mapping flood activation since 2012, archived to blob
-           with a transparency ledger: what exists, what we archived, what upstream lost, and
-           what is inside every zip. Regenerated from the ledger after each harvest run.</p>
-        <span class="foot"><em>/cems-flood-archive/</em></span>
-      </a>
-
-      <a class="k" href="https://ashy-sea-03134990f.7.azurestaticapps.net/" target="_blank" rel="noopener">
-        <h2>Damage exposure viewer — multi-event<span class="chip chip-ext">External</span></h2>
-        <p>The multi-event viewer: satellite building-damage sources compared on one exposure
-           base, with coverage-aware admin aggregation and spreadsheet export. Currently the
-           Venezuela (M7.5) and Colombia (M7.4) earthquakes.</p>
-        <span class="foot"><em>azurestaticapps.net ↗</em></span>
-      </a>
-
-      <a class="k" href="https://chd-ds-geospatial-impact-viewer.azurewebsites.net/" target="_blank" rel="noopener">
-        <h2>Geospatial impact viewer (legacy)<span class="chip chip-ext">External</span></h2>
-        <p>The original single-event (Venezuela) viewer on Azure App Service — superseded by
-           the multi-event viewer above; retained during the transition.</p>
-        <span class="foot"><em>azurewebsites.net ↗</em></span>
+      <a class="k k-muted" href="experimental/">
+        <h2>Experimental analyses<span class="chip chip-gate">Passphrase</span></h2>
+        <p>Exploratory work outside the damage-evaluation line, kept behind its own
+           passphrase: methods still being tested, not products. Currently the Nepal
+           glacier-collapse radar-precursor pages.</p>
+        <span class="foot"><em>/experimental/</em></span>
       </a>
 
     </div>
   </main>
 
   <div class="note">
-    <p><strong>Scope.</strong> The paper artefacts are a <em>single-event</em> case study,
-       frozen to the <strong>2026-07-15</strong> data snapshot. They report how these products
-       performed on one earthquake; they are not a general verdict on any of them.</p>
-    <p><strong>Access.</strong> The artefacts are pre-publication. Most open with a shared
-       passphrase and are stored encrypted, so this repository being public does not expose
-       them — but a passphrase is only as private as the people holding it.</p>
+    <p><strong>What is here.</strong> <em>Venezuela Earthquake 2026</em> is the damage-product
+       evaluation: a single-event case study, with its scope stated on its own page.
+       <em>CEMS-UNOSAT</em> is the flood-label corpora that evaluation and future training draw
+       on. <em>Damage Analysis Platform</em> is the coordination platform for the next event,
+       grown out of that evaluation. <em>Experimental analyses</em> is exploratory work that
+       has not been through review, kept behind its own gate.</p>
+    <p><strong>Access.</strong> Pre-publication items — the Venezuela archive and the
+       experimental pages — open with a passphrase and are stored encrypted, so this
+       repository being public does not expose them. A passphrase is
+       only as private as the people holding it; the experimental pages have one of their own.</p>
     <p><strong>Adding a page?</strong> Create a directory under <code>pages/</code> with an
-       <code>index.html</code> and add a card above. See
+       <code>index.html</code> and add a card to the hub it belongs to (Venezuela, CEMS-UNOSAT,
+       Damage Analysis Platform, experimental), or above if it fits none. See
        <a href="https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/blob/v1/pages/README.md">pages/README.md</a>.</p>
   </div>
 

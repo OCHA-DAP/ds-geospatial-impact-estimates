@@ -13,12 +13,25 @@ pages/
   assets/hero.js                  particle-network hero canvas
   assets/decrypt.js               envelope parsing + AES-GCM/PBKDF2 (pure, no DOM)
   assets/gate.js                  the passphrase form + back-to-home link injection
-  slides/damage-evaluation/       -> /slides/damage-evaluation/
-  manuscript/                     -> /manuscript/
+  venezuela-earthquake-2026/      -> /venezuela-earthquake-2026/          (hub: the publicised shortlist — ADR-0042)
+    story/                        -> /venezuela-earthquake-2026/story/    (scroll story, public)
+    brief/                        -> /venezuela-earthquake-2026/brief/    (technical brief, public; written by publish_pages.sh brief)
+    archive/                      -> /venezuela-earthquake-2026/archive/  (gated index of everything superseded, below; source in pages-src/)
+  slides/damage-evaluation/       -> /slides/damage-evaluation/ (archived; stays here — Hypothesis/links)
+  slides/aa-cell-briefing*/       -> /slides/aa-cell-briefing*/ (archived)
+  manuscript/                     -> /manuscript/            (archived; stays here — Hypothesis anchors)
+  story-v3/ story-v2/ story/      -> archived earlier scroll stories
+  cems-unosat/                    -> /cems-unosat/           (hub)
+    flood-labels/                 -> /cems-unosat/flood-labels/       (CEMS + UNOSAT viewer; reads global/flood_labels/platinum via the token issuer)
+    cems-flood-archive/           -> /cems-unosat/cems-flood-archive/ (harvest ledger; written by pipelines/cems_flood/report.py --pages)
+    cems-flood-labels/            -> /cems-unosat/cems-flood-labels/  (CEMS-only viewer, superseded, kept until retired)
   vantor-activations/             -> /vantor-activations/  (tracker page + data.json snapshot)
-  cems-flood-archive/             -> /cems-flood-archive/  (CEMS harvest-ledger status page)
-  cems-flood-labels/              -> /cems-flood-labels/   (CEMS-only label viewer; superseded by flood-labels/, kept until retired)
-  flood-labels/                   -> /flood-labels/        (CEMS + UNOSAT label viewer; reads global/flood_labels/platinum via the token issuer)
+  story-v4/ brief/ flood-labels/ cems-flood-archive/ cems-flood-labels/ venezuela-2026/
+                                  -> forwarding pages only (old addresses; delete once unused)
+  experimental/                   -> /experimental/        (gated hub for exploratory work, own passphrase — ADR-0041)
+    langtang-sar-precursors/      -> /experimental/langtang-sar-precursors/   (gated)
+    langtang-facet-watch/         -> /experimental/langtang-facet-watch/      (gated)
+    himalaya-facet-watch/         -> /experimental/himalaya-facet-watch/      (gated)
 ```
 
 One exception to "nothing is generated": `vantor-activations/data.json` (and its first-seen
@@ -30,16 +43,35 @@ browser, so a stalled cron shows up as a drift banner rather than silently stale
 
 ## Adding a page
 
-Create a directory with an `index.html`, then add a card to `index.html` — copy an existing
-`<a class="k">` block and change the href, title, blurb and foot. Chips are optional:
-`chip-ext` for something hosted elsewhere, `chip-gate` for a passphrase-gated page.
+Create a directory with an `index.html`, then add a card — copy an existing `<a class="k">`
+block and change the href, title, blurb and foot. Chips are optional: `chip-ext` for something
+hosted elsewhere, `chip-gate` for a passphrase-gated page; `k-muted` greys a card that is an
+aside (archive, superseded, experimental).
+
+**Where the card goes.** The landing grid is one card per line of work. New work gets its card
+in the hub it belongs to — `venezuela-earthquake-2026/index.html` for the Venezuela damage evaluation,
+`cems-unosat/index.html` for the flood-label corpora — and only on the landing page if it fits
+neither. **Current work lives under its hub** (`venezuela-earthquake-2026/story/`, `cems-unosat/flood-labels/`),
+so the address says where it belongs and `../` is the hub. **Archived work stays where it was**
+(`manuscript/`, `slides/*`, `story-v3/`…) and the archive page links out to it: moving those
+would break the Hypothesis annotations and the review links on them for no gain (ADR-0042).
+When something is superseded, move its card to the archive page; leave its directory alone.
+
+**Experimental work** is the one hub that differs: it is gated under its own passphrase, so
+its card goes in the hub's *source*
+(`exploratory/0005-nepal-glof-sar-precursor/reports/experimental_hub.html`) and is published
+encrypted — see "The experimental pages" below (ADR-0041).
 
 Every nested page links back to the landing page (team convention — KB
 `methods/static-data-apps.md` § "Nested pages link back home"). A plain page carries the link
 itself, with a **relative** href (`../`, never `/` — project sites live under `/<repo>/`). The
 gated artefacts don't need it in their source: `gate.js` injects a fixed back-to-home pill into
 the decrypted document at display time, so it survives republishes without a re-render and
-appears even when a cached passphrase skips the gate page.
+appears even when a cached passphrase skips the gate page. The two publicised Venezuela pages
+(the public story and the brief) are the deliberate exception (Zack, 2026-11-02): no back link,
+because a reader sent that link should stay on the page rather than be invited back to the hub.
+Neither page has a gate any more, so neither carries a link; the `data-no-home-link` opt-out
+in `gate.js` stays for any future gated page that wants the same.
 
 That shared edit to `index.html` is the deliberate trade-off for having no build system. The
 sibling repo `ds-storm-impact-harmonisation` discovers products by globbing `page.toml`
@@ -96,12 +128,18 @@ re-renders, re-encrypts and lands it on `v1`. Nothing warns you if that is skipp
 keeps serving the older version.
 
 ```bash
-./scripts/publish_pages.sh            # both artefacts: render, encrypt, commit
+./scripts/publish_pages.sh            # all four artefacts: render, encrypt/copy, commit
 ./scripts/publish_pages.sh deck       # results deck only
 ./scripts/publish_pages.sh paper      # manuscript only
+./scripts/publish_pages.sh brief      # technical brief only (public: plain HTML, no passphrase)
 ./scripts/publish_pages.sh --ship     # ...and push + open a PR against v1
 ./scripts/publish_pages.sh deck --no-commit
 ```
+
+The brief and the story are **public**: `venezuela-earthquake-2026/brief/index.html` is the rendered
+document itself, not a gate, and carries no back-to-hub link (the deliberate exception noted
+above). The `brief` target copies it there directly; nothing is encrypted and no passphrase is
+read for it.
 
 `--ship` branches off `origin/v1`, commits, pushes and opens the PR, then prints the merge
 command. It stops there on purpose: **merging is what makes an artefact public**, so that stays a
@@ -143,6 +181,68 @@ leaving a reader with an unopenable page, and it never invents a passphrase.
 Re-run step 2 for both artefacts with the new passphrase and commit. Readers with the old one
 get "Wrong passphrase". Cached passphrases live in `sessionStorage` and are dropped
 automatically when they stop working, so no one gets stuck on a stale value.
+
+## The Venezuela archive index
+
+`venezuela-earthquake-2026/archive/` is a gate page too: the listing of superseded artefacts
+names and links every pre-publication item, so it is published as `content.enc` under the
+**shared** passphrase — the same one the archived decks, write-up and earlier stories use, so a
+reader who opens the index meets no second prompt on them.
+
+Its source is `pages-src/venezuela-earthquake-2026/archive.html` (it cannot sit under `pages/`,
+where everything deploys). Edit the source, then:
+
+```bash
+./scripts/publish_archive_index.sh      # encrypts into archive/content.enc; commit, PR to v1
+```
+
+`pages-src/` is the home for any other gated index page that needs a tracked plaintext source.
+
+## The experimental pages
+
+`experimental/` is a second gated tree with its **own passphrase**, separate from the
+damage-evaluation one (ADR-0041). The hub (`experimental/index.html`) and each page under it
+are gate pages with a `content.enc`, exactly like the artefacts above. `gate.js` caches the
+passphrase for the tab, so a reader enters it once at the hub and the pages it lists open
+without prompting.
+
+The pages are build outputs of `exploratory/0005-nepal-glof-sar-precursor/`. The build scripts
+(`reports/build_reports.py`, `live_build.py`, `himalaya_build.py`) write the finished page
+document to that directory's gitignored `data/<name>.page.html` — **never into `pages/`**, so
+the plaintext is not in the repo. Publishing is then:
+
+```bash
+./scripts/publish_experimental.sh              # hub + all three pages
+./scripts/publish_experimental.sh langtang     # one of: hub | precursors | langtang | himalaya
+```
+
+It encrypts into `experimental/**/content.enc` with `--skip-if-unchanged`, and stops there:
+commit and open a PR against `v1` yourself. **Re-running a build script does not update the
+site** until this has run and merged — the same rule as the paper artefacts.
+
+Until a dashboard is rebuilt, the encrypt input in `data/` is a snapshot of the last page
+published in plaintext (the pre-ADR-0041 `pages/<name>/index.html`, with its inline back-home
+link stripped — the gate injects one, and two would overlap). If `data/` is gone, either
+rebuild, or recover the last plaintext from history and strip that link again:
+
+```bash
+git log --diff-filter=D --format=%h -- pages/langtang-facet-watch/index.html   # deletion commit
+git show <that>~1:pages/langtang-facet-watch/index.html > exploratory/0005-nepal-glof-sar-precursor/data/langtang-facet-watch.page.html
+```
+
+The passphrase is `GIE_PAGE_PASS_EXPERIMENTAL`, else `~/.gie-page-passphrase-experimental`.
+There is deliberately no fallback to the shared passphrase: external reviewers hold that one,
+and the experimental pages are not for them. The hub's own source,
+`reports/experimental_hub.html`, is tracked in git — it is only an index, and its cards are the
+place to add a new experimental page.
+
+The three pages carry no back-home link in their source; `gate.js` injects one into the
+decrypted document, pointing at the landing page. The hub is one click from there.
+
+One caveat worth knowing: the gate caches a single passphrase per tab. A reader who opens an
+experimental page and then a damage-evaluation page re-enters the latter's passphrase (the
+cached experimental one fails silently and the form appears). Accepted for now rather than
+changing `gate.js` for a rare path.
 
 ## Review and annotation
 

@@ -1,13 +1,86 @@
 {
  "catalog_url": "https://vantor-opendata.s3.amazonaws.com/events/catalog.json",
- "checked_at": "2026-09-23T04:48:12Z",
+ "checked_at": "2026-11-06T04:44:30Z",
  "totals": {
-  "activations": 10,
-  "images": 202,
-  "pre": 60,
-  "post": 142
+  "activations": 12,
+  "images": 239,
+  "pre": 61,
+  "post": 178
  },
  "activations": [
+  {
+   "id": "Tibet-Earthquake-Oct-2026",
+   "title": "Tibet-Earthquake-Oct-2026",
+   "event_date": "2026-10-22",
+   "event_date_raw": "2026-10-22T14:33:39Z",
+   "event_date_quality": "ok",
+   "n_items": 6,
+   "n_pre": 1,
+   "n_post": 5,
+   "n_phase_unknown": 0,
+   "first_published": "2026-10-28",
+   "last_published": "2026-11-05",
+   "first_post_acquired": "2026-10-28",
+   "first_post_published": "2026-10-28",
+   "acq_lag_days": 6,
+   "pub_lag_days": 6,
+   "first_post_seen": "2026-10-29",
+   "first_post_seen_source": "observed",
+   "seen_lag_days": 7,
+   "satellites": [
+    "LG01",
+    "LG03",
+    "LG05",
+    "LG06",
+    "WV03"
+   ],
+   "bbox": [
+    91.91062887676183,
+    31.287818249612325,
+    92.2015196090354,
+    31.618077663034473
+   ],
+   "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/Tibet-Earthquake-Oct-2026/collection.json",
+   "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/Tibet-Earthquake-Oct-2026/collection.json"
+  },
+  {
+   "id": "Mexico-Hurricane-Simon-Oct-2026",
+   "title": "Mexico-Hurricane-Simon-Oct-2026",
+   "event_date": "2026-10-11",
+   "event_date_raw": "2026-10-11T00:00:00Z",
+   "event_date_quality": "ok",
+   "n_items": 31,
+   "n_pre": 0,
+   "n_post": 31,
+   "n_phase_unknown": 0,
+   "first_published": "2026-10-10",
+   "last_published": "2026-10-24",
+   "first_post_acquired": "2026-10-10",
+   "first_post_published": "2026-10-10",
+   "acq_lag_days": -1,
+   "pub_lag_days": -1,
+   "first_post_seen": "2026-10-11",
+   "first_post_seen_source": "observed",
+   "seen_lag_days": 0,
+   "satellites": [
+    "GE01",
+    "LG01",
+    "LG02",
+    "LG03",
+    "LG04",
+    "LG05",
+    "WV02",
+    "WV03"
+   ],
+   "bbox": [
+    -105.67249625184658,
+    17.83994799973372,
+    -102.0428926577633,
+    21.01533442468449
+   ],
+   "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/Mexico-Hurricane-Simon-Oct-2026/collection.json",
+   "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/Mexico-Hurricane-Simon-Oct-2026/collection.json"
+  },
   {
    "id": "Nepal-Flooding-Aug-2026",
    "title": "Nepal-Flooding-Aug-2026",
