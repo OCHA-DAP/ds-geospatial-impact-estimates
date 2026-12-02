@@ -15,7 +15,7 @@ table.subs a { color:var(--b7); } .st { font-size:11px; font-weight:500; padding
 @media (max-width:640px) { table.subs { font-size:12px; } }
 </style>
 </head><body><div class="wrap">
-<header class="hero"><p class="eyebrow">OCHA Centre for Humanitarian Data · Data Science · throwaway spike</p>
+<header class="hero"><p class="eyebrow">OCHA Centre for Humanitarian Data · Data Science · proof of concept</p>
 <h1 id="title">Your organisation</h1>
 <p id="lead">Everything your organisation has submitted, the people who can submit for it, and the button for the next delivery.</p></header>
 <main>
@@ -51,7 +51,7 @@ function renderSubs(d) {
   const rows = d.submissions.map((r) => r.error
     ? `<tr><td colspan="7"><span class="chip chip-warn">unreadable record</span> ${esc(r.saved_to)}: ${esc(r.error)}</td></tr>`
     : `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.event || "")}</td><td>${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method].filter(Boolean).join(" · "))}</span></td><td><span class="st ${r.status === "final" ? "final" : ""}">${esc(r.status || "")}</span>${r.provider_version ? `<br><span class="muted">${esc(r.provider_version)}</span>` : ""}</td><td>${linkCell(r.url, "product")} · ${r.extent === "polygon" ? linkCell(r.extent_url, "extent") : `<span class="muted">${esc(r.extent === "rows" ? "rows are the extent" : "no extent")}</span>`}</td><td>${esc(r.post_from || "")}${r.post_to ? " → " + esc(r.post_to) : ""}</td><td class="num">${fmtN(r.n_damaged)}${r.n_analysed ? ` / ${fmtN(r.n_analysed)}` : ""}</td></tr>`).join("");
-  $("subs").innerHTML = `<table class="subs"><thead><tr><th>Submitted</th><th>Event</th><th>Product</th><th>Status</th><th>Files on HDX</th><th>Post-event imagery</th><th>Damaged / analysed</th></tr></thead><tbody>${rows}</tbody></table><p class="help">${d.count} ${d.count === 1 ? "delivery" : "deliveries"}. Spike: read back from the JSON records in the test folder; the real build shows each delivery's validation state here too.</p>`;
+  $("subs").innerHTML = `<table class="subs"><thead><tr><th>Submitted</th><th>Event</th><th>Product</th><th>Status</th><th>Files on HDX</th><th>Post-event imagery</th><th>Damaged / analysed</th></tr></thead><tbody>${rows}</tbody></table><p class="help">${d.count} ${d.count === 1 ? "delivery" : "deliveries"}. Proof of concept: read back from the JSON records in the test folder; the real build shows each delivery's validation state here too.</p>`;
 }
 (async () => {
   const d = await api("/api/session");
