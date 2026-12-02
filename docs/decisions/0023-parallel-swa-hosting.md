@@ -6,6 +6,10 @@ deciders: zackarno (with IT for RBAC/resource sign-off)
 
 # Parallel Static Web App host from the same branch, ahead of full migration
 
+> 2026-12-02: the public viewer link on the Pages hub points at the App Service again; the
+> Static Web App chosen here is the development copy (pull request previews, ungated
+> production). The provider side has its own Standard app, ADR-0045.
+
 ## Context and Problem Statement
 
 ADR-0011 Phase 3 targets Static Web Apps + a token Function as the end-state host,
