@@ -1,7 +1,8 @@
 # Deploy the provider side of the damage analysis platform (the proof of concept) to the CDA
-# submission Static Web App (chd-ds-web-cda-submission-test, Standard plan). The site is the
-# same web/ build as the viewer plus the provider pages under /form-spike/, and the managed
-# Functions in api-spike/ (sign-in by emailed link, registry, submissions).
+# submission Static Web App (chd-ds-web-cda-submission-test, Standard plan, custom domain
+# cda-submission-test.unocha.org). The site is provider-site/ served as-is (no build; the root
+# is the sign-in page) plus the managed Functions in api-spike/ (sign-in by emailed link,
+# registry, submissions). The viewer is not part of this app.
 #
 # Environments:
 #   push to v1      -> production env of the CDA app, staging data tier (the provider side is
@@ -20,11 +21,11 @@ name: Deploy CDA submission app (provider side)
 on:
   push:
     branches: [v1]
-    paths: ["web/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
+    paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
   pull_request:
     types: [opened, synchronize, reopened, closed]
     branches: [v1]
-    paths: ["web/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
+    paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
 
 permissions:
   contents: read
@@ -50,13 +51,11 @@ jobs:
           github_id_token: ${{ steps.idtoken.outputs.result }}
           repo_token: ${{ secrets.GITHUB_TOKEN }} # lets the action comment the preview URL on PRs
           action: upload
-          app_location: web
+          app_location: provider-site
+          skip_app_build: true
+          output_location: ""
           api_location: api-spike
-          output_location: dist
           production_branch: v1
-        env:
-          VITE_PROVIDERS: "1"
-          VITE_TOKEN_URL: https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=staging
 
   close_preview:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'

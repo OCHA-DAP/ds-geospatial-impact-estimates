@@ -1,0 +1,43 @@
+{
+  "navigationFallback": {
+    "rewrite": "/form-spike/providers.html",
+    "exclude": [
+      "/form-spike/*",
+      "*.{css,js,map,png,svg,ico,json,geojson,woff2}"
+    ]
+  },
+  "routes": [
+    {
+      "route": "/",
+      "rewrite": "/form-spike/providers.html"
+    },
+    {
+      "route": "/index.html",
+      "redirect": "/",
+      "statusCode": 302
+    },
+    {
+      "route": "/form-spike/provider.html",
+      "allowedRoles": [
+        "provider"
+      ]
+    }
+  ],
+  "responseOverrides": {
+    "401": {
+      "redirect": "/form-spike/providers.html?denied=1",
+      "statusCode": 302
+    },
+    "403": {
+      "redirect": "/form-spike/providers.html?forbidden=1",
+      "statusCode": 302
+    }
+  },
+  "platform": {
+    "apiRuntime": "node:20"
+  },
+  "globalHeaders": {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "strict-origin-when-cross-origin"
+  }
+}

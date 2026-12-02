@@ -39,7 +39,6 @@ jobs:
         run: |
           npm ci
           npm run build
-          rm -r dist/form-spike   # provider pages: served by the CDA submission app only (cda-deploy.yml)
 
       - uses: astral-sh/setup-uv@v5
         with:
