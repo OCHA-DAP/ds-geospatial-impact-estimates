@@ -36,6 +36,7 @@ push to `main`; see [`pages/README.md`](pages/README.md).
   (staging + production slots).
 
 Key decisions live in [`docs/decisions/`](docs/decisions/).
+Where the provider platform stands, in plain language: [`docs/platform-status.md`](docs/platform-status.md).
 
 ## Development
 
