@@ -1,4 +1,4 @@
-// Throwaway spike: render the Static Web Apps identity (/.auth/me) into #auth.
+// Render the Static Web Apps identity (/.auth/me) into #auth.
 (async function () {
   const box = document.getElementById("auth");
   if (!box) return;

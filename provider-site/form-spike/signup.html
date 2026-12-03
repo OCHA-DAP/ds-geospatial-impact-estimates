@@ -2,17 +2,18 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Register as a provider</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700;900&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
 <link rel="stylesheet" href="/form-spike/_shared.css">
 <style>
 [data-show] { display:none; } [data-show].on { display:block; }
-.pick { border:2px solid var(--b5); background:var(--b05); padding:12px 18px 14px; margin:6px 0 14px; }
-.pick label { font-size:14px; font-weight:700; color:var(--b8); }
-.pick select { font-size:15px; padding:10px 11px; border:1px solid var(--b5); background:#fff; }
-.contact { border:1px solid var(--n2); background:#fff; padding:12px 18px 6px; margin:6px 0 10px; }
-.contact label { font-size:14px; font-weight:700; color:var(--b8); }
-#msg { font-size:14px; margin:10px 0; } #msg.ok { color:var(--b7); font-weight:500; } #msg.bad { color:var(--w6); }
-#listmsg { font-size:12.5px; margin:6px 0 0; } #listmsg.bad { color:var(--w6); }
+.pick { border:1px solid var(--hdx-primary-2); background:var(--hdx-primary-05); border-radius:var(--hdx-radius-md); padding:12px 18px 14px; margin:6px 0 14px; }
+.pick label { font-size:14px; font-weight:600; color:var(--hdx-neutral-9); }
+.pick select { font-size:15px; padding:10px 11px; border:1px solid var(--hdx-primary-5); background:#fff; }
+.contact { border:1px solid var(--hdx-neutral-2); background:#fff; padding:12px 18px 6px; margin:6px 0 10px; }
+.contact label { font-size:14px; font-weight:600; color:var(--hdx-neutral-9); }
+#msg { font-size:14px; margin:10px 0; } #msg.ok { color:var(--hdx-success-6); font-weight:500; } #msg.bad { color:var(--hdx-error-6); }
+#listmsg { font-size:12.5px; margin:6px 0 0; } #listmsg.bad { color:var(--hdx-error-6); }
 </style>
 </head><body><div class="wrap">
 <header class="hero"><p class="eyebrow">proof of concept · registration</p>
