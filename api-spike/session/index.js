@@ -10,6 +10,11 @@ module.exports = lib.guarded(async function (context, req) {
   try { rec = await lib.registryFor(s.email); }
   catch (e) { context.log.error(e); org_error = `could not read the registry: ${e.message}`; }
   const me = lib.memberEntry(rec, s.email);
+  // null = the reviewer list could not be read; the pages then say so instead of hiding the queue.
+  let reviewer = false, reviewer_error = null;
+  try { reviewer = await lib.isReviewer(s.email); }
+  catch (e) { context.log.error(e); reviewer = null; reviewer_error = `could not read the reviewer list: ${e.message}`; }
   lib.json(context, 200, { email: s.email, name: (me && me.name) || "", exp: s.exp, via: s.via, org: rec ? rec.organisation : null,
-    members: lib.membersOf(rec).map((m) => ({ email: m.email, name: m.name, added_at: m.added_at })), ...(org_error ? { org_error } : {}), link_origin: safeOrigin(req) });
+    members: lib.membersOf(rec).map((m) => ({ email: m.email, name: m.name, added_at: m.added_at })), ...(org_error ? { org_error } : {}),
+    reviewer, ...(reviewer_error ? { reviewer_error } : {}), link_origin: safeOrigin(req) });
 });
