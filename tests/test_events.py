@@ -86,3 +86,57 @@ def test_events_to_json_sorted_newest_first(tmp_path):
 def test_checked_in_registry_is_valid():
     evs = events.load_events()  # the real events.yaml
     assert "20260624-ve-earthquake" in evs
+
+
+# Rehearsal events (ADR-0048). These guard the one promise a rehearsal makes: it never reaches
+# published data. promote.py decides what to hold back with exactly these helpers.
+
+REHEARSAL = VALID + """\
+  - event_id: 20260624-ve-earthquake-rehearsal
+    name: Venezuela rehearsal
+    hazard: earthquake
+    onset: 2026-06-24
+    countries: [VE]
+    bbox: [-68.2, 9.9, -66.0, 11.2]
+    status: rehearsal
+"""
+
+
+def test_rehearsal_is_a_status_and_only_such_events_are_held_back(tmp_path):
+    evs = events.load_events(_write(tmp_path, REHEARSAL))
+    assert events.rehearsal_ids(evs) == {"20260624-ve-earthquake-rehearsal"}
+    assert events.rehearsal_ids(events.load_events(_write(tmp_path, VALID))) == set()
+
+
+def test_served_registry_names_the_same_rehearsals(tmp_path):
+    served = events.events_to_json(events.load_events(_write(tmp_path, REHEARSAL)))
+    assert events.rehearsal_ids_served(served) == {"20260624-ve-earthquake-rehearsal"}
+    assert events.rehearsal_ids_served(served.encode()) == {"20260624-ve-earthquake-rehearsal"}
+    with pytest.raises(events.EventRegistryError, match="events.json"):
+        events.rehearsal_ids_served("[]")  # not a registry: refuse, do not read it as "no rehearsals"
+
+
+def test_is_event_path_matches_whole_partitions_only():
+    held = {"20260624-ve-earthquake-rehearsal"}
+    inside = "proj/platinum/event=20260624-ve-earthquake-rehearsal/meta/sources.json"
+    assert events.is_event_path(inside, held)
+    # the real event shares the rehearsal's prefix and must still be published
+    assert not events.is_event_path("proj/platinum/event=20260624-ve-earthquake/meta/sources.json", held)
+    assert not events.is_event_path("proj/platinum/events.json", held)
+    # and the other way round: holding the real id would not hold the rehearsal
+    assert not events.is_event_path(inside, {"20260624-ve-earthquake"})
+
+
+def test_without_events_drops_the_rehearsal_and_keeps_the_rest_in_order(tmp_path):
+    import json
+
+    served = events.events_to_json(events.load_events(_write(tmp_path, REHEARSAL)))
+    published = json.loads(events.without_events(served, {"20260624-ve-earthquake-rehearsal"}))
+    assert [e["event_id"] for e in published["events"]] == ["20260812-co-earthquake", "20260624-ve-earthquake"]
+    assert json.loads(events.without_events(served, set())) == json.loads(served)
+
+
+def test_checked_in_rehearsal_event_is_marked_rehearsal():
+    # If this event's status is ever changed to active or closed, the next promote publishes it.
+    evs = events.load_events()
+    assert evs["20260624-ve-earthquake-rehearsal"].status == events.REHEARSAL
