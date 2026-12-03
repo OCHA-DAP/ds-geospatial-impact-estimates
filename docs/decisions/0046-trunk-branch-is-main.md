@@ -31,8 +31,8 @@ redirects old links. In the same change the deploy workflows (`cda-deploy.yml`, 
 `deploy-pages.yml`, `update-vantor-tracker.yml`), the publish scripts and the READMEs name
 `main`. The two Static Web Apps deploy by deployment token, so the branch the action calls
 production is the one in the workflow (`production_branch`); the `branch` recorded on the Azure
-resources is informational and was left as is, because changing it through the CLI is the
-operation that regenerates the deployment key. The App Service workflow is manual and binds to
+resources was not touched, because changing it through the CLI is the operation that
+regenerates the deployment key; the first deploy from `main` updated it to `main` by itself. The App Service workflow is manual and binds to
 no branch. The `github-pages` environment's branch policy was moved to `main`.
 
 Accepted ADRs and dated plans that say `v1` are history and were not edited.
