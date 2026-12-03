@@ -6,6 +6,8 @@
 <link rel="stylesheet" href="/form-spike/hdx-tokens.css">
 <link rel="stylesheet" href="/form-spike/_shared.css">
 <style>
+/* Eight columns: this page is wider than the forms, and the table scrolls inside itself on a narrow screen. */
+.wrap { max-width:1180px; } #subs { overflow-x:auto; } table.subs td:last-child { min-width:11rem; }
 .head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin:0 0 1rem; }
 .head .meta { font-size:13.5px; color:var(--hdx-neutral-7); }
 .cta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 1.4rem; } .cta .btn { margin:0; font-size:15px; padding:10px 18px; }

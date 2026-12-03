@@ -6,9 +6,11 @@
 <link rel="stylesheet" href="/form-spike/hdx-tokens.css">
 <link rel="stylesheet" href="/form-spike/_shared.css">
 <style>
+/* A wide table: this page is wider than the forms, and the table scrolls inside itself on a narrow screen. */
+.wrap { max-width:1280px; } #queue { overflow-x:auto; }
 .filter { display:flex; gap:10px; align-items:center; margin:0 0 1rem; } .filter label { margin:0; } .filter select { width:auto; min-width:16rem; }
 table.queue td { font-size:13px; } table.queue th { white-space:nowrap; } table.queue a { color:var(--hdx-primary-6); }
-.decide { display:flex; flex-direction:column; gap:6px; min-width:15rem; } .decide textarea { min-height:2.6rem; font-size:13px; } .decide .row { display:flex; gap:6px; flex-wrap:wrap; } .decide .btn { margin:0; font-size:13px; padding:5px 12px; height:auto; }
+.decide { display:flex; flex-direction:column; gap:6px; min-width:13rem; } .decide textarea { min-height:2.6rem; font-size:13px; } .decide .row { display:flex; gap:6px; flex-wrap:wrap; } .decide .btn { margin:0; font-size:13px; padding:5px 12px; height:auto; }
 .history { margin:4px 0 0; padding:0; list-style:none; font-size:12px; color:var(--hdx-neutral-7); } .history li { margin:0 0 2px; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
 .rowmsg { font-size:12px; color:var(--hdx-error-6); }
