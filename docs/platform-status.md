@@ -8,6 +8,10 @@ tag on `main`, so `git log <tag>..main` lists everything done since. Newest firs
 
 Tag `submission-rehearsal-v1`, 2026-12-03.
 
+Changed since the tag, same day: the provider pages link back to the viewer; the development
+viewer reads working data instead of published data (ADR-0047). The sections below are kept
+current.
+
 **In short:** an organisation can register, sign in with an emailed link, and submit a damage
 analysis as links to its files on HDX. The submission is stored. Nothing happens to it after
 that: nobody reviews it, no pipeline reads it, and it never reaches the viewer. That second
@@ -23,15 +27,16 @@ half is the next piece of work.
   live site. One bug was found and fixed ([#185](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/185)).
 - **Stored.** Organisations, members and deliveries are JSON records on the team's
   development storage (ADR-0044).
-- **Reachable.** The hub page and the development viewer both link to the provider site.
+- **Reachable.** The hub page and the development viewer both link to the provider site, and
+  the provider site links back to the viewer.
 
 ### What is where
 
 | What | Address | Deploys | State |
 |---|---|---|---|
 | Provider site | https://cda-submission-test.unocha.org | `cda-deploy.yml`, on every push to `main` that touches `provider-site/` or `api-spike/` | Current |
-| Viewer, development copy | https://ashy-sea-03134990f.7.azurestaticapps.net | `swa-deploy.yml`, on every push to `main` that touches `web/` | Current code, production data. The only viewer that shows the "For data providers" link |
-| Viewer, publicly linked | https://chd-ds-geospatial-impact-viewer.azurewebsites.net | `azure-deploy.yml`, by hand | The build of 2026-07-24, Venezuela only. Its deploy fails ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)) |
+| Viewer, development copy | https://ashy-sea-03134990f.7.azurestaticapps.net | `swa-deploy.yml`, on every push to `main` that touches `web/` | Current code, working data ([ADR-0047](decisions/0047-development-viewer-reads-staging-tier.md)). The only viewer that shows the "For data providers" link |
+| Viewer, publicly linked | https://chd-ds-geospatial-impact-viewer.azurewebsites.net | `azure-deploy.yml`, by hand | The build of 2026-07-24, published data. Same Venezuela viewer, without the event list or Colombia. Its deploy fails ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)) |
 | Hub, story and briefing pages | https://ocha-dap.github.io/ds-geospatial-impact-estimates/ | `deploy-pages.yml`, on every push to `main` that touches `pages/` | Current |
 
 ### Decisions on record
@@ -43,6 +48,8 @@ half is the next piece of work.
 - [ADR-0045](decisions/0045-provider-site-hosting-standard-static-web-app.md): the provider
   site has its own Standard Static Web App. It holds the checklist for moving hostnames.
 - [ADR-0046](decisions/0046-trunk-branch-is-main.md): the trunk branch is `main`.
+- [ADR-0047](decisions/0047-development-viewer-reads-staging-tier.md): the development viewer
+  reads the working data tier, so working data has a stable address.
 - Design: [provider registry](superpowers/specs/2026-11-27-provider-registry-design.md).
 
 ### What does not exist yet
@@ -58,17 +65,19 @@ half is the next piece of work.
 
 ### Known debt
 
-- **The public viewer still serves its build of 24 July.** Its deploy has been failing since September ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)).
-  Viewer code merged since then runs on the development copy only.
+- **The public viewer cannot be redeployed** ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)). It serves its build of 24 July, which
+  is fine for Venezuela: the same viewer, without the event list, Colombia and a few later
+  touches. It matters the day the public viewer has to change.
 - **The provider API is still the proof-of-concept code.** It is Node where the team writes
   Python, and its folders and page addresses still say "spike" (`api-spike/`, `/form-spike/`).
   The rewrite is [#188](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/188), scoped as a like-for-like port.
 - **Hardening before real use.** The proof of concept is for colleagues to try with test
   data. The items its November security review deferred to the real build are not scheduled.
-- **Viewer dependencies are behind.** The map library and the build tool each need a
-  major-version update (Dependabot). That needs a regression pass of the viewer.
-- **Staging and production data disagree on the event list.** Both earthquakes are closed on
-  staging and still shown as active on production data. The change was never promoted.
+- **Viewer dependencies are behind** ([#198](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/198)). The map library and the build tool each
+  need a major-version update. That needs a regression pass of the viewer.
+- **Published data is behind working data.** The published event list, last written on
+  2026-08-17, still calls both earthquakes active, and Colombia has unpublished changes.
+  No viewer with event support reads published data now, so this waits for the next promote.
 - **Hostnames are temporary.** The provider site is on a test name and the viewer has none of
   its own. ADR-0045 lists what to change when they move.
 - **Token issuer.** It returned 503 once on 2026-12-02 ([#189](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/189)).
@@ -78,9 +87,9 @@ half is the next piece of work.
 Proposed, not yet agreed. Each step is its own branch and pull request.
 
 1. **A rehearsal event the viewer can show.** An empty "Venezuela rehearsal" event that never
-   reaches what the public sees. Open point: the development copy reads production data, and
-   the event list is promoted to production as a whole. So the rehearsal needs a viewer that
-   reads staging data, or a rule that keeps the event out of promotion.
+   reaches what the public sees. The development viewer now reads working data (ADR-0047), so
+   it can show one. Still needed: a rule that holds a rehearsal event back from promotion,
+   because a promote copies the whole working tier.
 2. **Review gate.** A status on each submission and a way for named reviewers to accept or
    return it.
 3. **Processing link.** A script that takes the accepted submissions of an event, picks the

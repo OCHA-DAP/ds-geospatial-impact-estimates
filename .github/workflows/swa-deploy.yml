@@ -2,11 +2,12 @@
 # v2 host (ADR-0011 Phase 3 / ADR-0020). Runs ALONGSIDE the classic App Service deploy
 # (azure-deploy.yml, main branch), which is untouched.
 #
-# Environments:
-#   push to the production branch  -> SWA production env: prod token tier; no legacy API — severed 2026-08
-#   pull_request to that branch    -> SWA PREVIEW env (own temp URL): staging tier + the
-#                                     staging App Service slot — review changes against
-#                                     staging data before they reach the public URL.
+# Environments (ADR-0047: this app is the development copy and reads the WORKING data tier):
+#   push to the production branch  -> SWA production env: staging token tier (platinum/)
+#   pull_request to that branch    -> SWA PREVIEW env (own temp URL): staging token tier too
+# No legacy API since 2026-08. The published tier (platinum-prod/) is read by the public App
+# Service viewer only. If this app becomes the public viewer again, put pushes back on
+# tier=prod first.
 #
 # Auth: SWA deployment token in the AZURE_STATIC_WEB_APPS_API_TOKEN repo secret
 # (no Azure login / publish profile needed).
@@ -38,7 +39,7 @@ jobs:
           output_location: dist
           production_branch: main
         env:
-          VITE_TOKEN_URL: https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=${{ github.event_name == 'pull_request' && 'staging' || 'prod' }}
+          VITE_TOKEN_URL: https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=staging
           # The landing page's "For data providers" link goes here. Without this variable the
           # link is not rendered at all. Set on this build only: this app is the development
           # copy of the viewer since 2026-12-02 (PR 184); the public App Service build
