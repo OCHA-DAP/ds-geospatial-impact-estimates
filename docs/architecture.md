@@ -39,7 +39,7 @@ flowchart LR
     basemap -->|tiles| browser
 
     subgraph cicd["CI/CD"]
-        gh["GitHub Actions ·<br/>push to v1"] --> stg["staging slot"]
+        gh["GitHub Actions ·<br/>push to main"] --> stg["staging slot"]
         stg -->|"approval gate"| prod["production slot"]
     end
     cicd -.->|deploys| app

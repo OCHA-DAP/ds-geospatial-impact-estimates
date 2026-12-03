@@ -5,7 +5,7 @@
 # registry, submissions). The viewer is not part of this app.
 #
 # Environments:
-#   push to v1      -> production env of the CDA app, staging data tier (the provider side is
+#   push to main    -> production env of the CDA app, staging data tier (the provider side is
 #                      a proof of concept; it never reads production data)
 #   pull_request    -> a PR preview env on the CDA app (own temporary URL), closed on merge
 #
@@ -18,12 +18,13 @@
 name: Deploy CDA submission app (provider side)
 
 on:
+  workflow_dispatch: # redeploy the current trunk without a content change (smoke test)
   push:
-    branches: [v1]
+    branches: [main]
     paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    branches: [v1]
+    branches: [main]
     paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
 
 jobs:
@@ -42,7 +43,7 @@ jobs:
           skip_app_build: true
           output_location: ""
           api_location: api-spike
-          production_branch: v1
+          production_branch: main
 
   close_preview:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'

@@ -12,7 +12,7 @@
 # the archived decks, write-up and earlier stories use, so a reader who opens the index does not
 # meet a second prompt on the pages it lists. Not the brief's and not the experimental one.
 #
-# Encrypt only. No render, no commit, no push: merging to v1 is what publishes.
+# Encrypt only. No render, no commit, no push: merging to main is what publishes.
 
 set -euo pipefail
 
@@ -43,4 +43,4 @@ uv run --project "$REPO_ROOT" --with cryptography python "$ENCRYPT" \
   || die "encryption failed — the site is unchanged"
 
 git -C "$REPO_ROOT" status --short -- "$OUT" || true
-echo "Next: commit the ciphertext and open a PR against v1."
+echo "Next: commit the ciphertext and open a PR against main."

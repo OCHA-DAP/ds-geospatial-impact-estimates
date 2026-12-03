@@ -18,7 +18,7 @@ Everything this repo publishes, the viewers, the Venezuela damage-assessment eva
 **https://ocha-dap.github.io/ds-geospatial-impact-estimates/**
 
 Some pages are passphrase-gated for review. The site is the `pages/` tree, deployed as-is on
-push to `v1`; see [`pages/README.md`](pages/README.md).
+push to `main`; see [`pages/README.md`](pages/README.md).
 
 ## Architecture at a glance
 
