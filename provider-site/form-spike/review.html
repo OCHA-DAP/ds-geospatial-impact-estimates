@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+<style>
+.filter { display:flex; gap:10px; align-items:center; margin:0 0 1rem; } .filter label { margin:0; } .filter select { width:auto; min-width:16rem; }
+table.queue td { font-size:13px; } table.queue th { white-space:nowrap; } table.queue a { color:var(--hdx-primary-6); }
+.decide { display:flex; flex-direction:column; gap:6px; min-width:15rem; } .decide textarea { min-height:2.6rem; font-size:13px; } .decide .row { display:flex; gap:6px; flex-wrap:wrap; } .decide .btn { margin:0; font-size:13px; padding:5px 12px; height:auto; }
+.history { margin:4px 0 0; padding:0; list-style:none; font-size:12px; color:var(--hdx-neutral-7); } .history li { margin:0 0 2px; }
+.empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
+.rowmsg { font-size:12px; color:var(--hdx-error-6); }
+</style>
+</head><body><div class="wrap">
+<header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept</p>
+<h1>Review queue</h1>
+<p>Every delivery from every organisation, newest first. Accept a delivery, or return it with a note saying what to change. The provider sees the decision and the note on their organisation page. The delivery itself is never altered, and earlier decisions are kept.</p></header>
+<main>
+<p class="topnav"><a href="/form-spike/dashboard.html">← Your organisation</a></p>
+<div id="session" class="auth">checking for a session …</div>
+<div id="body" hidden>
+<div class="filter"><label for="event">Event</label><select id="event"><option value="">All events</option></select><span class="muted" id="count"></span></div>
+<div id="queue">loading …</div>
+</div>
+</main></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = async (url, opts) => { const r = await fetch(url, { cache: "no-store", ...(opts || {}) }); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = { ok: false, message: `non-JSON response (HTTP ${r.status}): ${t.slice(0, 200)}` }; } return { status: r.status, ...d }; };
+const fmtDate = (iso) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
+const linkCell = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : '<span class="muted">none</span>';
+const chip = (s) => s === "accepted" ? '<span class="chip chip-ok">accepted</span>' : s === "returned" ? '<span class="chip chip-warn">returned</span>' : '<span class="chip chip-info">awaiting review</span>';
+let ROWS = [];
+function reviewCell(r) {
+  const hist = (r.decisions || []).map((d) => `<li>${esc(fmtDate(d.at))}: ${esc(d.status)} by ${esc(d.by)}${d.note ? `, "${esc(d.note)}"` : ""}</li>`).join("");
+  return `${chip(r.review.status)}${hist ? `<ul class="history">${hist}</ul>` : ""}`;
+}
+function rowHtml(r, i) {
+  if (r.error) return `<tr><td colspan="6"><span class="chip chip-warn">unreadable record</span> ${esc(r.delivery)}: ${esc(r.error)}</td></tr>`;
+  return `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.organisation ? r.organisation.name : "")}</td>
+    <td>${esc(r.event || "")}</td><td>${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method, r.status, r.provider_version].filter(Boolean).join(" · "))}</span><br>${linkCell(r.url, "product")} · ${linkCell(r.extent_url, "extent")}</td>
+    <td id="rev-${i}">${reviewCell(r)}</td>
+    <td><div class="decide"><textarea id="note-${i}" placeholder="Note for the provider (required when returning)" maxlength="1000"></textarea>
+      <div class="row"><button class="btn" data-i="${i}" data-status="accepted">Accept</button><button class="btn btn-2" data-i="${i}" data-status="returned">Return</button></div><div class="rowmsg" id="msg-${i}"></div></div></td></tr>`;
+}
+function render() {
+  const ev = $("event").value;
+  const shown = ROWS.map((r, i) => [r, i]).filter(([r]) => !ev || r.event === ev);
+  $("count").textContent = `${shown.length} of ${ROWS.length}`;
+  if (!ROWS.length) { $("queue").innerHTML = '<div class="empty">No deliveries have been submitted yet.</div>'; return; }
+  if (!shown.length) { $("queue").innerHTML = '<div class="empty">No deliveries for this event.</div>'; return; }
+  $("queue").innerHTML = `<table class="queue"><thead><tr><th>Submitted</th><th>Organisation</th><th>Event</th><th>Product</th><th>Review</th><th>Decision</th></tr></thead><tbody>${shown.map(([r, i]) => rowHtml(r, i)).join("")}</tbody></table>`;
+}
+async function decide(i, status) {
+  const r = ROWS[i], note = $(`note-${i}`).value.trim();
+  $(`msg-${i}`).textContent = "saving …";
+  const d = await api("/api/review", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delivery: r.delivery, status, note }) });
+  if (!d.ok) { $(`msg-${i}`).textContent = d.message || `HTTP ${d.status}`; return; }
+  r.review = d.review; r.decisions = d.decisions;
+  $(`rev-${i}`).innerHTML = reviewCell(r); $(`note-${i}`).value = ""; $(`msg-${i}`).textContent = "";
+}
+$("queue").addEventListener("click", (e) => { const b = e.target.closest("button[data-status]"); if (b) decide(Number(b.dataset.i), b.dataset.status); });
+$("event").addEventListener("change", render);
+(async () => {
+  const s = await api("/api/session");
+  if (s.status !== 200) { $("session").innerHTML = `<span class="chip chip-warn">session check failed</span> HTTP ${s.status}: ${esc(s.message || "")}. This is a server problem, not a missing sign-in.`; return; }
+  if (!s.email) { location.replace("/form-spike/providers.html?signin=1"); return; }
+  $("session").innerHTML = `<span class="chip chip-ok">signed in</span> <b>${esc(s.email)}</b>${s.name ? ` (${esc(s.name)})` : ""} · <a href="/api/logout">sign out</a>`;
+  const d = await api("/api/review");
+  $("body").hidden = false;
+  if (d.status === 403) { $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">not a reviewer</span> ${esc(d.message || "")} Reviewers are named by the team.</div>`; return; }
+  if (!d.ok) { $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the queue</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
+  ROWS = d.deliveries;
+  for (const ev of [...new Set(ROWS.map((r) => r.event).filter(Boolean))].sort()) $("event").insertAdjacentHTML("beforeend", `<option value="${esc(ev)}">${esc(ev)}</option>`);
+  render();
+})();
+</script>
+</body></html>

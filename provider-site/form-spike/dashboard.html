@@ -25,7 +25,7 @@ table.subs a { color:var(--hdx-primary-6); } .st { font-size:11px; font-weight:5
 
 <div id="body" hidden>
 <div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" href="/form-spike/signup.html">Edit organisation</a></div></div>
-<div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a new delivery</a><span class="muted">a product described before, or a new product: the form covers both</span></div>
+<div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a new delivery</a><span class="muted">a product described before, or a new product: the form covers both</span><span id="reviewlink"></span></div>
 
 <h2>Submissions</h2>
 <div id="subs">loading …</div>
@@ -46,13 +46,22 @@ let ME = null;
 function renderMembers(ms) {
   $("members").innerHTML = ms.map((m) => `<li><b>${esc(m.name || "")}</b> ${esc(m.email)}${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""}</li>`).join("");
 }
+// A delivery is awaiting review until a reviewer accepts it or returns it with a note.
+function reviewCell(v) {
+  if (!v || !v.status) return '<span class="chip chip-warn">review state missing</span>';
+  if (v.status === "submitted") return '<span class="chip chip-info">awaiting review</span>';
+  const when = v.at ? `<br><span class="muted">${esc(fmtDate(v.at))}</span>` : "";
+  if (v.status === "accepted") return `<span class="chip chip-ok">accepted</span>${when}`;
+  if (v.status === "returned") return `<span class="chip chip-warn">returned</span>${when}<br>${esc(v.note || "")}`;
+  return `<span class="chip chip-warn">${esc(v.status)}</span>`;
+}
 function renderSubs(d) {
   if (!d.ok) { $("subs").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load submissions</span> ${esc(d.message)}</div>`; return; }
   if (!d.submissions.length) { $("subs").innerHTML = '<div class="empty">Nothing submitted yet. "Submit a new delivery" above opens the form.</div>'; return; }
   const rows = d.submissions.map((r) => r.error
-    ? `<tr><td colspan="7"><span class="chip chip-warn">unreadable record</span> ${esc(r.saved_to)}: ${esc(r.error)}</td></tr>`
-    : `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.event || "")}</td><td>${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method].filter(Boolean).join(" · "))}</span></td><td><span class="st ${r.status === "final" ? "final" : ""}">${esc(r.status || "")}</span>${r.provider_version ? `<br><span class="muted">${esc(r.provider_version)}</span>` : ""}</td><td>${linkCell(r.url, "product")} · ${r.extent === "polygon" ? linkCell(r.extent_url, "extent") : `<span class="muted">${esc(r.extent === "rows" ? "rows are the extent" : "no extent")}</span>`}</td><td>${esc(r.post_from || "")}${r.post_to ? " → " + esc(r.post_to) : ""}</td><td class="num">${fmtN(r.n_damaged)}${r.n_analysed ? ` / ${fmtN(r.n_analysed)}` : ""}</td></tr>`).join("");
-  $("subs").innerHTML = `<table class="subs"><thead><tr><th>Submitted</th><th>Event</th><th>Product</th><th>Status</th><th>Files on HDX</th><th>Post-event imagery</th><th>Damaged / analysed</th></tr></thead><tbody>${rows}</tbody></table><p class="help">${d.count} ${d.count === 1 ? "delivery" : "deliveries"}. Proof of concept: read back from the JSON records in the test folder; the real build shows each delivery's validation state here too.</p>`;
+    ? `<tr><td colspan="8"><span class="chip chip-warn">unreadable record</span> ${esc(r.saved_to)}: ${esc(r.error)}</td></tr>`
+    : `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.event || "")}</td><td>${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method].filter(Boolean).join(" · "))}</span></td><td><span class="st ${r.status === "final" ? "final" : ""}">${esc(r.status || "")}</span>${r.provider_version ? `<br><span class="muted">${esc(r.provider_version)}</span>` : ""}</td><td>${linkCell(r.url, "product")} · ${r.extent === "polygon" ? linkCell(r.extent_url, "extent") : `<span class="muted">${esc(r.extent === "rows" ? "rows are the extent" : "no extent")}</span>`}</td><td>${esc(r.post_from || "")}${r.post_to ? " → " + esc(r.post_to) : ""}</td><td class="num">${fmtN(r.n_damaged)}${r.n_analysed ? ` / ${fmtN(r.n_analysed)}` : ""}</td><td>${reviewCell(r.review)}</td></tr>`).join("");
+  $("subs").innerHTML = `<table class="subs"><thead><tr><th>Submitted</th><th>Event</th><th>Product</th><th>Product status</th><th>Files on HDX</th><th>Post-event imagery</th><th>Damaged / analysed</th><th>Review</th></tr></thead><tbody>${rows}</tbody></table><p class="help">${d.count} ${d.count === 1 ? "delivery" : "deliveries"}. Review: a reviewer accepts a delivery, or returns it with a note saying what to change. Proof of concept: read back from the JSON records in the test folder.</p>`;
 }
 (async () => {
   const d = await api("/api/session");
@@ -64,6 +73,8 @@ function renderSubs(d) {
   $("session").innerHTML = `<span class="chip chip-ok">signed in</span> <b>${esc(d.email)}</b>${d.name ? ` (${esc(d.name)})` : ""} · session until ${new Date(d.exp * 1000).toLocaleDateString()} · <a href="/api/logout">sign out</a>`;
   $("title").textContent = d.org.name; $("orgname").textContent = d.org.name;
   $("orgmeta").innerHTML = `${esc(d.org.type)} · default licence ${esc(d.org.licence)}${d.org.licence_url ? ` (<a href="${esc(d.org.licence_url)}" target="_blank" rel="noopener">terms</a>)` : ""} · public: ${esc(d.org.public)} · key <code>${esc(d.org.slug)}</code>`;
+  if (d.reviewer === true) $("reviewlink").innerHTML = '<a class="btn btn-2" href="/form-spike/review.html">Review queue</a>';
+  else if (d.reviewer === null) $("reviewlink").innerHTML = `<span class="chip chip-warn">reviewer list unreadable</span> <span class="muted">${esc(d.reviewer_error || "")}</span>`;
   renderMembers(d.members || []); $("body").hidden = false;
   renderSubs(await api("/api/submissions"));
 })();
