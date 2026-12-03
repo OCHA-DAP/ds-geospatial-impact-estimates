@@ -98,6 +98,10 @@ hostname, so a move is a checklist and not a hunt:
   `pages/venezuela-earthquake-2026/story/index.html` (today they point at the App Service);
   the storage account CORS rule and the token issuer allow-list if the origin is checked there
   (`token-issuer/README.md`).
+* Back link from the provider site to the viewer: the "← Damage Exposure Viewer" link at the top
+  of `provider-site/form-spike/providers.html` and `dashboard.html`. It is a literal address
+  because the provider site has no build step. Today it points at the development viewer, the
+  one that shows the "For data providers" link.
 * Emailed sign-in links need nothing: they are built from the request's own host.
 
 ## More Information
