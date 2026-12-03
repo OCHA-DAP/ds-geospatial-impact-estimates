@@ -39,6 +39,10 @@ figs/
 
 # Local-only notes (decide later where/whether to commit)
 docs/deployment.md
+*.local.md
+
+# Per-session git worktrees
+.claude/worktrees/
 
 # Paper workspace: track source (scripts, qmd, notes, frozen CSVs); ignore rendered
 # HTML (multi-MB self-contained) and call-prep material (internal). Figures are covered
