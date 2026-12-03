@@ -39,6 +39,11 @@ jobs:
           production_branch: main
         env:
           VITE_TOKEN_URL: https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=${{ github.event_name == 'pull_request' && 'staging' || 'prod' }}
+          # The landing page's "For data providers" link goes here. Without this variable the
+          # link is not rendered at all. Set on this build only: this app is the development
+          # copy of the viewer since 2026-12-02 (PR 184); the public App Service build
+          # (azure-deploy.yml) leaves it unset, so the public viewer shows no provider link.
+          VITE_PROVIDERS_URL: https://cda-submission-test.unocha.org/
 
   close_preview:
     if: github.event_name == 'pull_request' && github.event.action == 'closed'
