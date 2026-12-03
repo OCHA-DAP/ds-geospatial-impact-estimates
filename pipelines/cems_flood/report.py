@@ -343,7 +343,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--pages",
         action="store_true",
-        help="write to pages/cems-unosat/cems-flood-archive/index.html (deploys on push to v1)",
+        help="write to pages/cems-unosat/cems-flood-archive/index.html (deploys on push to main)",
     )
     args = ap.parse_args(argv)
     dest = None

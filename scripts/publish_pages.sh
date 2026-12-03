@@ -7,7 +7,7 @@
 #   ./scripts/publish_pages.sh paper      # just the manuscript
 #   ./scripts/publish_pages.sh brief      # just the technical brief (public: plain HTML, no passphrase)
 #   ./scripts/publish_pages.sh briefing   # just the A&A Cell 5-slide briefing
-#   ./scripts/publish_pages.sh --ship     # ...and push + open a PR against v1
+#   ./scripts/publish_pages.sh --ship     # ...and push + open a PR against main
 #   ./scripts/publish_pages.sh deck --no-commit
 #
 # --ship stops at the PR. Merging is what makes an artefact public, so it stays a decision
@@ -67,7 +67,7 @@ ENCRYPT="$REPO_ROOT/scripts/encrypt_page.py"
   The .qmd sources live on the analysis branch. If that is a different worktree, point at it:
     GIE_PAPER_DIR=/path/to/worktree/exploratory/paper $0 $TARGET"
 [[ -d $PAGES_DIR ]] || die "pages/ not found: $PAGES_DIR
-  pages/ lives on v1. If you are in a worktree that predates it, point at the one that has it:
+  pages/ lives on main. If you are in a worktree that predates it, point at the one that has it:
     GIE_PAGES_DIR=/path/to/worktree/pages $0 $TARGET"
 [[ -f $ENCRYPT ]] || die "missing $ENCRYPT"
 
@@ -89,11 +89,11 @@ PAGES_REPO="$(git -C "$PAGES_DIR" rev-parse --show-toplevel)"
 if [[ $SHIP == yes ]]; then
   git -C "$PAGES_REPO" diff --quiet && git -C "$PAGES_REPO" diff --cached --quiet \
     || die "--ship needs a clean tree in $PAGES_REPO; commit or stash first"
-  step "Preparing a branch off v1"
+  step "Preparing a branch off main"
   git -C "$PAGES_REPO" fetch -q origin
   SHIP_BRANCH="republish-$(date -u +%Y%m%d-%H%M%S)"
-  git -C "$PAGES_REPO" checkout -q -b "$SHIP_BRANCH" origin/v1
-  echo "  $SHIP_BRANCH (from origin/v1)"
+  git -C "$PAGES_REPO" checkout -q -b "$SHIP_BRANCH" origin/main
+  echo "  $SHIP_BRANCH (from origin/main)"
 fi
 
 # Quarto needs a Python carrying the notebook stack; the project venv does not have it, and the
@@ -177,7 +177,7 @@ done
 
 if [[ $COMMIT == no ]]; then
   echo
-  echo "Not committing (--no-commit). The site updates only once pages/ reaches v1."
+  echo "Not committing (--no-commit). The site updates only once pages/ reaches main."
   exit 0
 fi
 
@@ -205,10 +205,10 @@ BRANCH="$(git -C "$PAGES_REPO" rev-parse --abbrev-ref HEAD)"
 if [[ $SHIP == no ]]; then
   cat <<EOF
 
-Committed on '$BRANCH'. Nothing is public yet — the deploy fires when pages/ lands on v1:
+Committed on '$BRANCH'. Nothing is public yet — the deploy fires when pages/ lands on main:
 
   git -C $PAGES_REPO push origin $BRANCH
-  gh pr create --base v1 --head $BRANCH --fill
+  gh pr create --base main --head $BRANCH --fill
 
 Or re-run with --ship to do both automatically.
 
@@ -217,12 +217,12 @@ EOF
   exit 0
 fi
 
-# --ship pushes and opens the PR. It deliberately stops short of merging: merging to v1 is what
+# --ship pushes and opens the PR. It deliberately stops short of merging: merging to main is what
 # makes the artefact public, and that stays a decision someone makes on purpose, not a side
 # effect of a publish script.
 step "Pushing and opening a PR"
 git -C "$PAGES_REPO" push -q origin "$BRANCH" || die "push failed — nothing is public"
-PR_URL="$(cd "$PAGES_REPO" && gh pr create --base v1 --head "$BRANCH" \
+PR_URL="$(cd "$PAGES_REPO" && gh pr create --base main --head "$BRANCH" \
   --title "pages: republish $( [[ $TARGET == all ]] && echo 'deck, briefing, manuscript and brief' || echo "$TARGET" )" \
   --body "Re-rendered from \`exploratory/paper\` and republished. Content only; no code change.
 

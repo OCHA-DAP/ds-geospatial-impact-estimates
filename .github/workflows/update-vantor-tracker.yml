@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: v1
+          ref: main
 
       - name: Rebuild snapshot
         run: python3 scripts/vantor_activation_tracker.py
@@ -48,7 +48,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add pages/vantor-activations/data.json pages/vantor-activations/seen.json
             git commit -m "vantor tracker: refresh activation snapshot"
-            git push origin v1
+            git push origin main
             echo "pushed=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -56,4 +56,4 @@ jobs:
         if: steps.commit.outputs.pushed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-pages.yml --ref v1 --repo "$GITHUB_REPOSITORY"
+        run: gh workflow run deploy-pages.yml --ref main --repo "$GITHUB_REPOSITORY"

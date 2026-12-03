@@ -4,7 +4,7 @@
 
 `pages/` **is** the site. The directory layout is the URL layout, so there is no build step and
 nothing is generated: `.github/workflows/deploy-pages.yml` uploads this tree as-is on push to
-`v1`. No Python, no dependencies, no credentials in the deploy path.
+`main`. No Python, no dependencies, no credentials in the deploy path.
 
 ```
 pages/
@@ -37,7 +37,7 @@ pages/
 One exception to "nothing is generated": `vantor-activations/data.json` (and its first-seen
 ledger `seen.json`, which makes publication dates independently observable) is rebuilt daily by
 `.github/workflows/update-vantor-tracker.yml` (running `scripts/vantor_activation_tracker.py`),
-which commits to `v1` only when the Vantor catalog actually changed and then dispatches the
+which commits to `main` only when the Vantor catalog actually changed and then dispatches the
 deploy. The page itself is still static and checks its snapshot against the live catalog in the
 browser, so a stalled cron shows up as a drift banner rather than silently stale numbers.
 
@@ -124,7 +124,7 @@ These artefacts are single self-contained documents, which is why real encryptio
 
 **Editing a `.qmd` does not update the site.** The site serves `content.enc` — an encrypted
 snapshot of the *rendered* HTML — so a source change reaches readers only after someone
-re-renders, re-encrypts and lands it on `v1`. Nothing warns you if that is skipped; the site just
+re-renders, re-encrypts and lands it on `main`. Nothing warns you if that is skipped; the site just
 keeps serving the older version.
 
 ```bash
@@ -132,7 +132,7 @@ keeps serving the older version.
 ./scripts/publish_pages.sh deck       # results deck only
 ./scripts/publish_pages.sh paper      # manuscript only
 ./scripts/publish_pages.sh brief      # technical brief only (public: plain HTML, no passphrase)
-./scripts/publish_pages.sh --ship     # ...and push + open a PR against v1
+./scripts/publish_pages.sh --ship     # ...and push + open a PR against main
 ./scripts/publish_pages.sh deck --no-commit
 ```
 
@@ -141,7 +141,7 @@ document itself, not a gate, and carries no back-to-hub link (the deliberate exc
 above). The `brief` target copies it there directly; nothing is encrypted and no passphrase is
 read for it.
 
-`--ship` branches off `origin/v1`, commits, pushes and opens the PR, then prints the merge
+`--ship` branches off `origin/main`, commits, pushes and opens the PR, then prints the merge
 command. It stops there on purpose: **merging is what makes an artefact public**, so that stays a
 decision someone makes rather than a side effect of running a script.
 
@@ -193,7 +193,7 @@ Its source is `pages-src/venezuela-earthquake-2026/archive.html` (it cannot sit 
 where everything deploys). Edit the source, then:
 
 ```bash
-./scripts/publish_archive_index.sh      # encrypts into archive/content.enc; commit, PR to v1
+./scripts/publish_archive_index.sh      # encrypts into archive/content.enc; commit, PR to main
 ```
 
 `pages-src/` is the home for any other gated index page that needs a tracked plaintext source.
@@ -217,7 +217,7 @@ the plaintext is not in the repo. Publishing is then:
 ```
 
 It encrypts into `experimental/**/content.enc` with `--skip-if-unchanged`, and stops there:
-commit and open a PR against `v1` yourself. **Re-running a build script does not update the
+commit and open a PR against `main` yourself. **Re-running a build script does not update the
 site** until this has run and merged — the same rule as the paper artefacts.
 
 Until a dashboard is rebuilt, the encrypt input in `data/` is a snapshot of the last page

@@ -11,11 +11,11 @@ name: Deploy pages site to GitHub Pages
 # (the global figs/ rule) and rebuilding them needs Azure blob credentials.
 #
 # Shape matches OCHA-DAP/ds-geospatial-impact-exposure's deploy-pages.yml (artifact deploy, no
-# gh-pages branch); it triggers on v1 rather than main because that is this repo's trunk.
+# gh-pages branch); it triggers on main, the trunk (named v1 until 2026-12-02).
 
 on:
   push:
-    branches: [v1]
+    branches: [main]
     paths: ["pages/**", ".github/workflows/deploy-pages.yml"]
   workflow_dispatch:
 

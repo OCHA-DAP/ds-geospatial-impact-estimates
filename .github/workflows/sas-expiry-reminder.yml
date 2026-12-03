@@ -1,6 +1,6 @@
 # Weekly check of the SAS tokens this repo's workflows depend on. Reads each token's own expiry
 # field (se=) from the secret, never prints the token, and opens or updates one issue when any
-# token expires within the warning window. Runs from the default branch (v1) only, as all
+# token expires within the warning window. Runs from the default branch (main) only, as all
 # scheduled workflows do.
 #
 # To watch another token: add it to the env block of the "Check expiry dates" step.

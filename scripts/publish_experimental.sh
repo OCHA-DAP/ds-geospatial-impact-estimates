@@ -12,13 +12,13 @@
 # build scripts in exploratory/0005-nepal-glof-sar-precursor/ write their finished page
 # documents to that directory's gitignored data/ as <name>.page.html; this script encrypts
 # those into pages/experimental/<name>/content.enc. Re-running a build script does NOT update
-# the site until this has run and the result is on v1 — the same rule as publish_pages.sh.
+# the site until this has run and the result is on main — the same rule as publish_pages.sh.
 #
 # This does not render anything. Rendering the dashboards needs the GEE exports and the
 # Sentinel-1 stacks in data/, which only exist on the machine that built them. If an input is
 # missing, this fails and names the build script that produces it.
 #
-# It does not commit or push either. Pushing to v1 is what makes a page public, so that stays
+# It does not commit or push either. Pushing to main is what makes a page public, so that stays
 # a decision you make.
 #
 # Passphrase — the EXPERIMENTAL one, never the shared damage-evaluation passphrase (which
@@ -105,5 +105,5 @@ fi
 step "Done"
 git -C "$REPO_ROOT" status --short -- "$PAGES_DIR" || true
 echo
-echo "Next: review, then commit pages/experimental/ and open a PR against v1."
+echo "Next: review, then commit pages/experimental/ and open a PR against main."
 echo "Merging is what makes the pages live."

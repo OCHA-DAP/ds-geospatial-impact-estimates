@@ -1,6 +1,6 @@
 # Deploy the SPA to the Static Web App (chd-ds-satellite-impact-viewer) — the parallel
 # v2 host (ADR-0011 Phase 3 / ADR-0020). Runs ALONGSIDE the classic App Service deploy
-# (azure-deploy.yml, v1 branch), which is untouched.
+# (azure-deploy.yml, main branch), which is untouched.
 #
 # Environments:
 #   push to the production branch  -> SWA production env: prod token tier; no legacy API — severed 2026-08
@@ -13,12 +13,13 @@
 name: Deploy SWA (satellite-impact-viewer)
 
 on:
+  workflow_dispatch: # redeploy the current trunk without a content change (smoke test)
   push:
-    branches: [v1]
+    branches: [main]
     paths: ["web/**", ".github/workflows/swa-deploy.yml"]
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    branches: [v1]
+    branches: [main]
     paths: ["web/**", ".github/workflows/swa-deploy.yml"]
 
 jobs:
@@ -35,7 +36,7 @@ jobs:
           action: upload
           app_location: web
           output_location: dist
-          production_branch: v1
+          production_branch: main
         env:
           VITE_TOKEN_URL: https://chd-ds-token-issuer.azurewebsites.net/api/token?app=satellite-viewer&tier=${{ github.event_name == 'pull_request' && 'staging' || 'prod' }}
 
