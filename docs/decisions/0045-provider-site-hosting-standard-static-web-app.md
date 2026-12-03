@@ -55,7 +55,8 @@ with the key alone, and the hostname cda-submission-test.unocha.org was attached
 switch was first refused for missing build properties; that was misread as needing a different
 repository, and an empty throwaway repository `zackarno/swa-policy-scratch` was created and
 passed as the app's repository for one call. The build properties were what the call needed;
-the app was pointed back at this repository minutes later and the throwaway was deleted. The
+the app was pointed back at this repository minutes later; the throwaway stayed empty and is
+being deleted. The
 team's recipe in the internal knowledge base uses the real repository.) The public
 viewer pointer on the Pages hub went back to the App Service at the same time, so the viewer's
 Static Web App is now the development copy only.
