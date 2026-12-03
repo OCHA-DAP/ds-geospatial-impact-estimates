@@ -51,7 +51,12 @@ concept moved the same day: deployment key reset into this repository, secrets a
 settings, `cda-deploy.yml` deploying `provider-site/` (the provider pages alone, the root is
 the sign-in page; the viewer is not part of this app) plus the API. The app's deployment
 authorization was changed from GitHub identity to deployment token so the workflow deploys
-with the key alone, and the hostname cda-submission-test.unocha.org was attached. The public
+with the key alone, and the hostname cda-submission-test.unocha.org was attached. (The policy
+switch was first refused for missing build properties; that was misread as needing a different
+repository, and an empty throwaway repository `zackarno/swa-policy-scratch` was created and
+passed as the app's repository for one call. The build properties were what the call needed;
+the app was pointed back at this repository minutes later and the throwaway was deleted. The
+team's recipe in the internal knowledge base uses the real repository.) The public
 viewer pointer on the Pages hub went back to the App Service at the same time, so the viewer's
 Static Web App is now the development copy only.
 
@@ -74,6 +79,25 @@ Static Web App is now the development copy only.
 * Good, because no cost.
 * Bad, because cross-site cookies (`SameSite=None`) weaken the session model, every
   endpoint needs CORS, and UN sign-in is still impossible.
+
+## Moving the hostnames later
+
+The provider site is at cda-submission-test.unocha.org for now and the public viewer has no
+hostname yet (the plan is datascience.unocha.org, DNS to be delegated). Everything bound to a
+hostname, so a move is a checklist and not a hunt:
+
+* Provider site: `az staticwebapp hostname set -n chd-ds-web-cda-submission-test -g IMB-CHD-DataScience-EastUS2 --hostname <new>`
+  after the DNS record exists; then `SITE_HOST` in `api-spike/shared/lib.js` (the allow-list
+  of hosts an emailed link may point at; it already admits `cda-submission-test.datascience.unocha.org`);
+  the card in `pages/damage-analysis-platform/index.html` (href and the footer text); the
+  `VITE_PROVIDERS_URL` build variable of whichever viewer build shows the provider link.
+* Public viewer: attach the hostname to the viewer's Static Web App (Free allows two custom
+  domains); the viewer cards in `pages/venezuela-earthquake-2026/index.html` and
+  `pages-src/venezuela-earthquake-2026/archive.html` and the link in
+  `pages/venezuela-earthquake-2026/story/index.html` (today they point at the App Service);
+  the storage account CORS rule and the token issuer allow-list if the origin is checked there
+  (`token-issuer/README.md`).
+* Emailed sign-in links need nothing: they are built from the request's own host.
 
 ## More Information
 
