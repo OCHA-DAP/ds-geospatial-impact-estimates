@@ -19,7 +19,10 @@ import yaml
 REGISTRY_PATH = Path(__file__).resolve().parents[2] / "events.yaml"
 
 _REQUIRED = ("event_id", "name", "hazard", "onset", "countries", "bbox", "status")
-_STATUSES = ("active", "closed")
+# A rehearsal event exercises the path from a submission to the viewer. It lives on working
+# data only: promote.py holds it back from the published tiers (ADR-0048).
+REHEARSAL = "rehearsal"
+_STATUSES = ("active", "closed", REHEARSAL)
 
 
 class EventRegistryError(ValueError):
@@ -99,3 +102,35 @@ def events_to_json(events: dict[str, Event]) -> str:
     """Serialize the registry for the SPA (platinum/events.json), newest first."""
     ordered = sorted(events.values(), key=lambda e: e.onset, reverse=True)
     return json.dumps({"events": [asdict(e) for e in ordered]}, indent=2)
+
+
+def rehearsal_ids(events: dict[str, Event]) -> set[str]:
+    """Ids of the events that must never reach published data."""
+    return {e.event_id for e in events.values() if e.status == REHEARSAL}
+
+
+def _served(registry_json: bytes | str) -> dict:
+    doc = json.loads(registry_json)
+    if not isinstance(doc, dict) or not isinstance(doc.get("events"), list):
+        raise EventRegistryError("served registry (events.json): expected an object with an 'events' list")
+    return doc
+
+
+def rehearsal_ids_served(registry_json: bytes | str) -> set[str]:
+    """The same, read from a served registry (events.json) instead of events.yaml."""
+    return {e["event_id"] for e in _served(registry_json)["events"] if e.get("status") == REHEARSAL}
+
+
+def is_event_path(path: str, event_ids: set[str]) -> bool:
+    """True when a blob path lies inside the ``event=<id>/`` partition of one of these events.
+
+    Whole segments only: ``event=x-rehearsal`` is not inside ``event=x``.
+    """
+    return any(seg.startswith("event=") and seg[len("event="):] in event_ids for seg in path.split("/"))
+
+
+def without_events(registry_json: bytes | str, event_ids: set[str]) -> str:
+    """A served registry with these events removed; everything else as it was, same order."""
+    doc = _served(registry_json)
+    doc["events"] = [e for e in doc["events"] if e.get("event_id") not in event_ids]
+    return json.dumps(doc, indent=2)
