@@ -147,6 +147,10 @@
   "seen": "2026-05-30",
   "source": "metadata"
  },
+ "DRC-Ebola-May-2026/10400100B28D7200": {
+  "seen": "2026-12-03",
+  "source": "observed"
+ },
  "DRC-Ebola-May-2026/10400100B3851600": {
   "seen": "2026-05-31",
   "source": "metadata"
@@ -159,9 +163,17 @@
   "seen": "2026-05-30",
   "source": "metadata"
  },
+ "DRC-Ebola-May-2026/10400100B5961400": {
+  "seen": "2026-12-03",
+  "source": "observed"
+ },
  "DRC-Ebola-May-2026/10400100B7045B00": {
   "seen": "2026-05-30",
   "source": "metadata"
+ },
+ "DRC-Ebola-May-2026/B1100011002E4A10": {
+  "seen": "2026-12-03",
+  "source": "observed"
  },
  "DRC-Ebola-May-2026/B1100011008C4C10": {
   "seen": "2026-05-29",

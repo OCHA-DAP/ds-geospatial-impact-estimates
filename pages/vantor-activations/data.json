@@ -1,13 +1,51 @@
 {
  "catalog_url": "https://vantor-opendata.s3.amazonaws.com/events/catalog.json",
- "checked_at": "2026-11-06T04:44:30Z",
+ "checked_at": "2026-12-03T04:50:12Z",
  "totals": {
   "activations": 12,
-  "images": 239,
+  "images": 242,
   "pre": 61,
-  "post": 178
+  "post": 181
  },
  "activations": [
+  {
+   "id": "DRC-Ebola-May-2026",
+   "title": "DRC-Ebola-May-2026",
+   "event_date": "2026-04-24",
+   "event_date_raw": "2026-04-24:T00.00.00Z",
+   "event_date_quality": "malformed",
+   "n_items": 21,
+   "n_pre": 18,
+   "n_post": 3,
+   "n_phase_unknown": 0,
+   "first_published": "2026-05-29",
+   "last_published": "2026-12-03",
+   "first_post_acquired": "2026-02-27",
+   "first_post_published": "2026-12-02",
+   "acq_lag_days": -56,
+   "pub_lag_days": 222,
+   "first_post_seen": "2026-12-03",
+   "first_post_seen_source": "observed",
+   "seen_lag_days": 223,
+   "satellites": [
+    "LG01",
+    "LG02",
+    "LG03",
+    "LG04",
+    "LG05",
+    "LG06",
+    "WV02",
+    "WV03"
+   ],
+   "bbox": [
+    27.170667357268115,
+    0.9587225533178876,
+    30.761984692277064,
+    2.5402335481146494
+   ],
+   "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json",
+   "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json"
+  },
   {
    "id": "Tibet-Earthquake-Oct-2026",
    "title": "Tibet-Earthquake-Oct-2026",
@@ -337,44 +375,6 @@
    ],
    "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/Venezuela-Earthquake-Jun-2026/collection.json",
    "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/Venezuela-Earthquake-Jun-2026/collection.json"
-  },
-  {
-   "id": "DRC-Ebola-May-2026",
-   "title": "DRC-Ebola-May-2026",
-   "event_date": "2026-04-24",
-   "event_date_raw": "2026-04-24:T00.00.00Z",
-   "event_date_quality": "malformed",
-   "n_items": 18,
-   "n_pre": 18,
-   "n_post": 0,
-   "n_phase_unknown": 0,
-   "first_published": "2026-05-29",
-   "last_published": "2026-06-04",
-   "first_post_acquired": null,
-   "first_post_published": null,
-   "acq_lag_days": null,
-   "pub_lag_days": null,
-   "first_post_seen": null,
-   "first_post_seen_source": null,
-   "seen_lag_days": null,
-   "satellites": [
-    "LG01",
-    "LG02",
-    "LG03",
-    "LG04",
-    "LG05",
-    "LG06",
-    "WV02",
-    "WV03"
-   ],
-   "bbox": [
-    29.55773507665809,
-    1.244999897820449,
-    30.761984692277064,
-    2.5335525403891457
-   ],
-   "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json",
-   "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json"
   },
   {
    "id": "Spain-Portugal-Flooding-Feb-2026",
