@@ -120,7 +120,7 @@ async function sendLink(email, link, intro, subject) {
   if (typeof email !== "string" || !email.includes("@") || email.includes(",")) throw new Error("sendLink needs exactly one address");
   const content = `
 <p>${intro || "You asked for a sign-in link to the <b>damage analysis submission form</b>."}</p>
-<p style="margin:24px 0"><a href="${link}" style="background:#1e795f;color:#fff;padding:12px 18px;text-decoration:none;font-weight:600">Open the form</a></p>
+<p style="margin:24px 0"><a href="${link}" style="background:#1862d8;color:#fff;padding:12px 18px;text-decoration:none;font-weight:600">Open the form</a></p>
 <p>The link works for ${LINK_TTL_S / 60} minutes and signs in the browser it is opened in. After that you stay signed in on that device for the rest of the activation.</p>
 <p style="color:#5e6a6b;font-size:13px">If you did not request this, ignore it; nothing happens unless the link is opened. Your address received it because it is on the provider list. This is a test of the next-event platform's sign-in.</p>`;
   const r = await fetch(`${secrets().listmonk_base_url}/tx`, {
