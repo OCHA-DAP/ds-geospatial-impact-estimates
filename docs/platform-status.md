@@ -58,7 +58,7 @@ half is the next piece of work.
 
 ### Known debt
 
-- **The public viewer runs the July build.** Its deploy has failed since September ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)).
+- **The public viewer still serves its build of 24 July.** Its deploy has been failing since September ([#11](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/11)).
   Viewer code merged since then runs on the development copy only.
 - **The provider API is still the proof-of-concept code.** It is Node where the team writes
   Python, and its folders and page addresses still say "spike" (`api-spike/`, `/form-spike/`).
