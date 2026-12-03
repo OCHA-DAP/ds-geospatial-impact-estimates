@@ -33,6 +33,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20 # the Functions runtime (platform.apiRuntime in provider-site/staticwebapp.config.json)
+      - name: Test the API (a failing test stops the deploy)
+        run: node --test api-spike/test/*.test.js
       - name: Build and deploy
         uses: Azure/static-web-apps-deploy@v1
         with:

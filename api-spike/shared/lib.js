@@ -30,6 +30,14 @@ const BLOB_DIR = "https://imb0chd0dev.blob.core.windows.net/projects/ds-geospati
 const BLOB_REL = "projects/ds-geospatial-impact-estimates/spike/submissions";
 const ORG_PREFIX = "_organisations";
 const CONTACT_PREFIX = "_contacts"; // <sha256(email)>.json -> { email, slug }
+// Review gate. A decision is written beside the delivery, never into it: the delivery record stays
+// exactly as the provider sent it.
+const REVIEW_PREFIX = "_reviews"; // _reviews/<delivery path> -> { delivery, decisions: [{ status, by, at, note }] }
+const REVIEWERS_REL = "_reviewers.json"; // { reviewers: [address, ...] }; edited by the operator, no API route writes it
+const REVIEW_STATUSES = ["accepted", "returned"]; // a delivery with no decision yet is "submitted"
+// A delivery record's path under the folder, exactly as submit writes it:
+// <date>/<slug>_<event>_<timestamp>.json. Nothing else may be named in a review.
+const DELIVERY_REL = /^\d{4}-\d{2}-\d{2}\/[a-z0-9][a-z0-9_-]{0,140}_\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 const ORG_TYPES = ["UN agency", "NGO", "academic", "private sector", "government", "network"];
 const LICENCES = ["CC BY", "CC BY-SA", "ODbL", "terms", "restricted"];
 const SLUG = /^[a-z0-9][a-z0-9_-]{0,63}$/;
@@ -167,6 +175,40 @@ async function listBlobs() {
   const xml = await r.text();
   return [...xml.matchAll(/<Blob><Name>([^<]+)<\/Name>.*?<Last-Modified>([^<]+)<\/Last-Modified>.*?<Content-Length>(\d+)<\/Content-Length>/gs)].map((m) => ({ name: m[1], modified: m[2], bytes: Number(m[3]) }));
 }
+// Parsed JSON with the version it was read at, or null when the blob does not exist.
+async function getJsonWithEtag(rel) {
+  const r = await fetch(`${BLOB_DIR}/${rel}?${secrets().blob_sas}`, { headers: blobHeaders() });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error(`blob read failed for ${rel}: HTTP ${r.status}`);
+  return { value: await r.json(), etag: r.headers.get("etag") };
+}
+// Conditional write. `etag` replaces only the version that was read; without it the write creates
+// and refuses to overwrite. Returns false when someone else wrote first; any other failure throws.
+async function putJsonIf(rel, obj, etag) {
+  const r = await fetch(`${BLOB_DIR}/${rel}?${secrets().blob_sas}`, { method: "PUT",
+    headers: blobHeaders({ "x-ms-blob-type": "BlockBlob", "Content-Type": "application/json", ...(etag ? { "If-Match": etag } : { "If-None-Match": "*" }) }),
+    body: JSON.stringify(obj, null, 2) });
+  if (r.status === 412 || r.status === 409) return false;
+  if (!r.ok) throw new Error(`blob write failed for ${rel}: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
+  return true;
+}
+// Who may review. No file means nobody may: a state, not an error. A file that cannot be read
+// or does not have the expected shape throws, so a broken allow-list never reads as "nobody".
+async function reviewers() {
+  const d = await getJson(REVIEWERS_REL);
+  if (d === null) return [];
+  if (!d || !Array.isArray(d.reviewers) || d.reviewers.some((e) => typeof e !== "string")) {
+    throw new Error(`${REVIEWERS_REL} is malformed: expected { "reviewers": [address, ...] }`);
+  }
+  return d.reviewers.map((e) => e.trim().toLowerCase());
+}
+async function isReviewer(email) { return (await reviewers()).includes(String(email).toLowerCase()); }
+function reviewRel(deliveryRel) { return `${REVIEW_PREFIX}/${deliveryRel}`; }
+// What a provider is told about a delivery's review: the last decision, without the reviewer's address.
+function reviewState(rec) {
+  const d = rec && Array.isArray(rec.decisions) && rec.decisions.length ? rec.decisions[rec.decisions.length - 1] : null;
+  return d ? { status: d.status, at: d.at, note: d.note || "" } : { status: "submitted" };
+}
 
 function readCookie(req) {
   const raw = req.headers && (req.headers.cookie || req.headers.Cookie);
@@ -228,4 +270,5 @@ function guarded(fn) {
 }
 module.exports = { LINK_TTL_S, SESSION_TTL_S, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
   findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
+  REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
   sessionFrom, setCookie, origin, json, throttled, clientIp, guarded };
