@@ -6,17 +6,17 @@
 <link rel="stylesheet" href="/form-spike/hdx-tokens.css">
 <link rel="stylesheet" href="/form-spike/_shared.css">
 <style>
-.gate { border:1px solid var(--hdx-primary-2); background:var(--hdx-primary-05); border-radius:var(--hdx-radius-md); padding:18px 20px 14px; margin:0 0 1.6rem; }
+.gate { background:var(--hdx-neutral-0); border:1px solid var(--hdx-neutral-1); border-radius:var(--hdx-radius-sm); box-shadow:var(--hdx-shadow-sm); padding:18px 20px 14px; margin:0 0 1.6rem; }
 .gate h2 { border:0; margin:0 0 4px; padding:0; font-size:var(--hdx-fs-l); }
 .gate .row { grid-template-columns:1fr auto; align-items:end; }
-.gate input[type=email] { font-size:16px; padding:11px 12px; border:1px solid var(--hdx-primary-5); }
+.gate input[type=email] { font-size:16px; padding:11px 12px; border:1px solid var(--hdx-neutral-2); }
 .gate button { font-size:15px; padding:11px 18px; margin:0 0 1px; white-space:nowrap; }
 #msg { font-size:14px; margin:10px 0 0; min-height:1.4em; } #msg.ok { color:var(--hdx-success-6); font-weight:500; } #msg.bad { color:var(--hdx-error-6); }
 .cont { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; font-size:14px; } .cont .btn { margin:0; } .cont[hidden] { display:none; }
 @media (max-width:640px) { .gate .row { grid-template-columns:1fr; } }
 </style>
 </head><body><div class="wrap">
-<header class="hero"><p class="eyebrow">OCHA Centre for Humanitarian Data · Data Science · proof of concept</p>
+<header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept</p>
 <h1>Submit a damage analysis</h1>
 <p>Enter the email address your organisation uses with us. Registered providers get a sign-in link; new providers are asked to register first.</p></header>
 <main>

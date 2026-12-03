@@ -4,7 +4,7 @@
 html { font-size:16px; }
 body { margin:0; background:var(--hdx-neutral-05); color:var(--hdx-neutral-9); font-family:var(--hdx-font-body); font-size:var(--hdx-fs-s); line-height:1.5; }
 .wrap { max-width:880px; margin:0 auto; background:var(--hdx-neutral-0); min-height:100vh; box-shadow:var(--hdx-shadow-sm); }
-.hero { background:var(--hdx-neutral-0); border-top:4px solid var(--hdx-primary-5); border-bottom:1px solid var(--hdx-neutral-2); padding:var(--hdx-space-6) var(--hdx-space-10) var(--hdx-space-5); }
+.hero { background:var(--hdx-neutral-0); border-top:4px solid var(--hdx-primary-5); padding-top:var(--hdx-space-5); border-bottom:1px solid var(--hdx-neutral-2); padding:var(--hdx-space-6) var(--hdx-space-10) var(--hdx-space-5); }
 .eyebrow { font-size:var(--hdx-fs-xs); letter-spacing:.08em; text-transform:uppercase; font-weight:var(--hdx-fw-medium); color:var(--hdx-neutral-7); margin:0 0 var(--hdx-space-2); }
 .hero h1 { font-family:var(--hdx-font-display); font-weight:var(--hdx-fw-bold); font-size:var(--hdx-fs-2xl); line-height:var(--hdx-lh-normal); color:var(--hdx-neutral-95); margin:0 0 var(--hdx-space-2); }
 .hero p { margin:0; color:var(--hdx-neutral-8); font-size:var(--hdx-fs-s); max-width:64ch; }
@@ -20,7 +20,10 @@ a:hover { color:var(--hdx-primary-6); }
 .chip-ok { background:var(--hdx-success-1); color:var(--hdx-success-8); }
 .chip-warn { background:var(--hdx-warning-1); color:var(--hdx-warning-8); }
 .chip-info { background:var(--hdx-primary-1); color:var(--hdx-primary-9); }
-.auth { border:1px solid var(--hdx-neutral-2); border-radius:var(--hdx-radius-md); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 var(--hdx-space-6); font-size:var(--hdx-fs-s); }
+.auth { border:0; border-bottom:1px solid var(--hdx-neutral-15); background:none; padding:0 0 var(--hdx-space-3); margin:0 0 var(--hdx-space-5); font-size:var(--hdx-fs-s); }
+/* c-content-card: white, hairline border, soft shadow, 2px corners. HDX has no tinted callout panel. */
+.card { background:var(--hdx-neutral-0); border:1px solid var(--hdx-neutral-1); border-radius:var(--hdx-radius-sm); box-shadow:var(--hdx-shadow-sm); padding:var(--hdx-space-4) var(--hdx-space-5); }
+.logo { display:block; height:28px; width:auto; margin:0 0 var(--hdx-space-4); }
 code, pre { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:0.8125rem; }
 pre { background:var(--hdx-neutral-05); border:1px solid var(--hdx-neutral-2); border-radius:var(--hdx-radius-sm); padding:var(--hdx-space-3); overflow:auto; margin:0 0 var(--hdx-space-4); }
 /* buttons: c-button primary / secondary, size m */
@@ -31,7 +34,7 @@ a.btn-2:hover, button.btn-2:hover { background:var(--hdx-primary-05); color:var(
 button.btn:disabled { background:var(--hdx-neutral-3); border-color:var(--hdx-neutral-3); color:var(--hdx-neutral-0); cursor:default; }
 button.btn:focus-visible, a.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:2px solid var(--hdx-primary-5); outline-offset:2px; }
 /* forms: c-form-field label/hint, c-search-input borders, c-dropdown--native select */
-fieldset { border:1px solid var(--hdx-neutral-2); border-radius:var(--hdx-radius-md); padding:var(--hdx-space-3) var(--hdx-space-5) var(--hdx-space-2); margin:0 0 var(--hdx-space-5); }
+fieldset { border:1px solid var(--hdx-neutral-2); border-radius:var(--hdx-radius-sm); padding:var(--hdx-space-3) var(--hdx-space-5) var(--hdx-space-2); margin:0 0 var(--hdx-space-5); }
 legend { font-weight:var(--hdx-fw-semibold); font-size:var(--hdx-fs-m); color:var(--hdx-neutral-9); padding:0 var(--hdx-space-13); }
 label { display:block; font-size:var(--hdx-fs-s); font-weight:var(--hdx-fw-medium); color:var(--hdx-neutral-9); margin:var(--hdx-space-2) 0 var(--hdx-space-1); }
 input[type=text], input[type=email], input[type=url], input[type=date], input[type=number], select, textarea { width:100%; font:inherit; font-size:var(--hdx-fs-s); color:var(--hdx-neutral-95); padding:var(--hdx-space-2) var(--hdx-space-3); border:1px solid var(--hdx-neutral-2); border-radius:var(--hdx-radius-sm); background:var(--hdx-neutral-0); margin:0 0 var(--hdx-space-2); transition:border-color .15s ease,background-color .15s ease; }
