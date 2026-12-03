@@ -337,6 +337,7 @@ table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; ver
 }
 .event-status-active { background: #dcf3e6; color: #1e7a4c; }
 .event-status-closed { background: #e6e9ed; color: #6b7a8a; }
+.event-status-rehearsal { background: #fdecc8; color: #7a4d00; } /* not a real event: working data only (ADR-0048) */
 
 /* Top-left entry point for data providers (spike: the submission hub lives under /form-spike/). */
 .landing-providers {
