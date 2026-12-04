@@ -5,20 +5,6 @@ https://cda-submission-test.unocha.org. This folder is that site: static pages u
 `form-spike/` (the root serves the sign-in page, see `staticwebapp.config.json`), no build step,
 no viewer. The API is the Functions in `api-spike/`. `cda-deploy.yml` deploys both.
 
-## Entra ID sign-in (test, December 2026)
-
-The whole site sits behind Microsoft Entra ID sign-in, and only members of the admins group get
-in. `auth` in `staticwebapp.config.json` uses the team's own app registration (client ID and
-secret in the app settings `ENTRA_CLIENT_ID` and `ENTRA_CLIENT_SECRET`). After each sign-in
-`api-spike/GetRoles` (the `rolesSource` function, a preview feature) reads the group claim and
-gives `admin` or `member` (group IDs in `ENTRA_ADMIN_GROUP_ID` and `ENTRA_MEMBER_GROUP_ID`).
-Every route needs `admin`.
-
-While this is on, the emailed-link sign-in is only reachable by admins, the built-in GitHub and
-Microsoft sign-in links are off, and invitation roles (`provider`) are ignored. If `/.auth/me`
-shows a `diag_*` role, the group claim did not arrive as expected (see the comments in
-`api-spike/GetRoles/index.js`). To turn it off, revert the pull request that added it.
-
 ## Review
 
 A delivery is "awaiting review" until a reviewer accepts it, or returns it with a note saying
