@@ -179,9 +179,21 @@
   "seen": "2026-05-29",
   "source": "metadata"
  },
+ "DRC-Ebola-May-2026/B1100011011C1410": {
+  "seen": "2026-12-04",
+  "source": "observed"
+ },
  "DRC-Ebola-May-2026/B110001102C59B00": {
   "seen": "2026-05-31",
   "source": "metadata"
+ },
+ "DRC-Ebola-May-2026/B12000110021E310": {
+  "seen": "2026-12-04",
+  "source": "observed"
+ },
+ "DRC-Ebola-May-2026/B120001100A11810": {
+  "seen": "2026-12-04",
+  "source": "observed"
  },
  "DRC-Ebola-May-2026/B120001103163E00": {
   "seen": "2026-05-30",
@@ -191,9 +203,17 @@
   "seen": "2026-05-30",
   "source": "metadata"
  },
+ "DRC-Ebola-May-2026/B1300011014CE210": {
+  "seen": "2026-12-04",
+  "source": "observed"
+ },
  "DRC-Ebola-May-2026/B1400011008A0910": {
   "seen": "2026-05-29",
   "source": "metadata"
+ },
+ "DRC-Ebola-May-2026/B140001100FEB610": {
+  "seen": "2026-12-04",
+  "source": "observed"
  },
  "DRC-Ebola-May-2026/B140001101EE6600": {
   "seen": "2026-05-31",
@@ -206,6 +226,10 @@
  "DRC-Ebola-May-2026/B16000110143CE00": {
   "seen": "2026-05-30",
   "source": "metadata"
+ },
+ "DRC-Ebola-May-2026/B16000110293EE10": {
+  "seen": "2026-12-04",
+  "source": "observed"
  },
  "Indonesia-Earthquakes-Aug-2026/103001011748BA00": {
   "seen": "2026-08-19",

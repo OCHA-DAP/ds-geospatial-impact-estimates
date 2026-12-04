@@ -1,11 +1,11 @@
 {
  "catalog_url": "https://vantor-opendata.s3.amazonaws.com/events/catalog.json",
- "checked_at": "2026-12-03T04:50:12Z",
+ "checked_at": "2026-12-04T04:44:07Z",
  "totals": {
   "activations": 12,
-  "images": 242,
+  "images": 248,
   "pre": 61,
-  "post": 181
+  "post": 187
  },
  "activations": [
   {
@@ -14,9 +14,9 @@
    "event_date": "2026-04-24",
    "event_date_raw": "2026-04-24:T00.00.00Z",
    "event_date_quality": "malformed",
-   "n_items": 21,
+   "n_items": 27,
    "n_pre": 18,
-   "n_post": 3,
+   "n_post": 9,
    "n_phase_unknown": 0,
    "first_published": "2026-05-29",
    "last_published": "2026-12-03",
@@ -38,10 +38,10 @@
     "WV03"
    ],
    "bbox": [
-    27.170667357268115,
+    22.327898955103084,
     0.9587225533178876,
     30.761984692277064,
-    2.5402335481146494
+    5.022173118588956
    ],
    "stac_url": "https://vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json",
    "browse_url": "https://radiantearth.github.io/stac-browser/#/external/vantor-opendata.s3.amazonaws.com/events/DRC-Ebola-May-2026/collection.json"
