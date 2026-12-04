@@ -1,20 +1,7 @@
 {
-  "auth": {
-    "rolesSource": "/api/GetRoles",
-    "identityProviders": {
-      "azureActiveDirectory": {
-        "registration": {
-          "openIdIssuer": "https://login.microsoftonline.com/0f9e35db-544f-4f60-bdcc-5ea416e6dc70/v2.0",
-          "clientIdSettingName": "ENTRA_CLIENT_ID",
-          "clientSecretSettingName": "ENTRA_CLIENT_SECRET"
-        }
-      }
-    }
-  },
   "navigationFallback": {
     "rewrite": "/form-spike/providers.html",
     "exclude": [
-      "/.auth/*",
       "/form-spike/*",
       "*.{css,js,map,png,svg,ico,json,geojson,woff2}"
     ]
@@ -22,10 +9,7 @@
   "routes": [
     {
       "route": "/",
-      "rewrite": "/form-spike/providers.html",
-      "allowedRoles": [
-        "admin"
-      ]
+      "rewrite": "/form-spike/providers.html"
     },
     {
       "route": "/index.html",
@@ -33,15 +17,19 @@
       "statusCode": 302
     },
     {
-      "route": "/*",
+      "route": "/form-spike/provider.html",
       "allowedRoles": [
-        "admin"
+        "provider"
       ]
     }
   ],
   "responseOverrides": {
     "401": {
-      "redirect": "/.auth/login/aad",
+      "redirect": "/form-spike/providers.html?denied=1",
+      "statusCode": 302
+    },
+    "403": {
+      "redirect": "/form-spike/providers.html?forbidden=1",
       "statusCode": 302
     }
   },
