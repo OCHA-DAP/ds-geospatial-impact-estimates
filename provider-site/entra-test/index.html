@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Access test · Entra ID access test</title>
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+</head><body><div class="wrap">
+<header class="hero"><p class="eyebrow">Entra ID access test · not part of the app</p>
+<h1>Access test</h1></header>
+<main>
+<div id="me" class="auth">checking sign-in …</div>
+<p>Each page below is open to a different group of people. Open each one and check that you get in only where you should.</p>
+<table>
+<thead><tr><th>Page</th><th>Who gets in</th></tr></thead>
+<tbody>
+<tr><td><a href="/entra-test/admin/">Admins page</a></td><td>People in the admins group</td></tr>
+<tr><td><a href="/entra-test/team/">Team page</a></td><td>People in the admins group or the members group</td></tr>
+<tr><td><a href="/entra-test/public/">Public page</a></td><td>Anyone. No sign-in.</td></tr>
+</tbody></table>
+<p class="muted">Only people in the two groups can sign in at all. Anyone else is stopped at the Microsoft sign-in page. A member who opens the admins page sees a "no access" page.</p>
+</main></div>
+<script src="/entra-test/me.js"></script>
+</body></html>

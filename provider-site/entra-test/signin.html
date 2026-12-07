@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign in needed · Entra ID access test</title>
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+</head><body><div class="wrap">
+<header class="hero"><p class="eyebrow">Entra ID access test · not part of the app</p>
+<h1>Sign in needed</h1></header>
+<main>
+<div id="me" class="auth">checking sign-in …</div>
+<p id="note">This page needs a UN sign-in. Taking you to the Microsoft sign-in page …</p>
+<p><a id="go" class="btn" href="/.auth/login/aad">Sign in</a></p>
+<p class="topnav"><a href="/entra-test/">← All test pages</a></p>
+</main></div>
+<script>
+// Shown in place of a page that needs sign-in (the 401 response). The address bar still shows that
+// page, so after sign-in the user is sent back to it. A second visit within 30 seconds does not
+// send the user again, so a failed sign-in cannot loop.
+(() => {
+  const page = location.pathname.endsWith("/signin.html") ? "/entra-test/" : location.pathname + location.search;
+  const go = "/.auth/login/aad?post_login_redirect_uri=" + encodeURIComponent(location.origin + page);
+  document.getElementById("go").href = go;
+  const key = "entraTestSignin";
+  const last = Number(sessionStorage.getItem(key) || 0);
+  if (Date.now() - last > 30000) {
+    sessionStorage.setItem(key, String(Date.now()));
+    location.replace(go);
+  } else {
+    document.getElementById("note").textContent = "You came back here less than 30 seconds after the last sign-in, so this page did not send you again. Use the button to try once more.";
+  }
+})();
+</script>
+</body></html>
