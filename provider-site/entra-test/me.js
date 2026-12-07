@@ -13,6 +13,7 @@
       el.innerHTML = `Not signed in. <a href="${esc(signIn)}">Sign in</a>`;
       return;
     }
+    sessionStorage.removeItem("entraTestSignin"); // signed in: the sign-in page may send the user again
     const roles = (p.userRoles || []).filter((x) => x !== "anonymous");
     el.innerHTML = `Signed in as <strong>${esc(p.userDetails || "(no name)")}</strong>. ` +
       `Roles: <code>${roles.map(esc).join(", ") || "none"}</code>. <a href="${esc(signOut)}">Sign out</a>`;

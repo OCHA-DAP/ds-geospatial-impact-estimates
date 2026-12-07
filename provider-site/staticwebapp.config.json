@@ -25,14 +25,20 @@
       "route": "/entra-test/admin*",
       "allowedRoles": [
         "admin"
-      ]
+      ],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
     },
     {
       "route": "/entra-test/team*",
       "allowedRoles": [
         "admin",
         "member"
-      ]
+      ],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
     },
     {
       "route": "/",
