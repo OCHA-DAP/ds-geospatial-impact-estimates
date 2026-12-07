@@ -13,15 +13,15 @@ body.gate .hero { border-top-color:var(--hdx-neutral-6); }
 #count { font-size:var(--hdx-fs-l); font-weight:var(--hdx-fw-semibold); }
 body.content-admin { background:var(--hdx-primary-2); }   body.content-admin .band { background:var(--hdx-primary-7); }
 body.content-team { background:var(--hdx-success-2); }    body.content-team .band { background:var(--hdx-success-7); }
-body.content-public { background:var(--hdx-warning-2); }    body.content-public .band { background:var(--hdx-warning-8); }
+body.content-public { background:var(--hdx-warning-2); }    body.content-public .band { background:var(--hdx-warning-4); color:var(--hdx-neutral-95); }
 .proof { border-left:8px solid; padding:var(--hdx-space-4) var(--hdx-space-5); margin:0 0 var(--hdx-space-5); font-size:var(--hdx-fs-l); line-height:1.4; }
 .content-admin .proof { border-color:var(--hdx-primary-7); background:var(--hdx-primary-05); }
 .content-team .proof { border-color:var(--hdx-success-7); background:var(--hdx-success-05); }
-.content-public .proof { border-color:var(--hdx-warning-8); background:var(--hdx-warning-05); }
+.content-public .proof { border-color:var(--hdx-warning-5); background:var(--hdx-warning-05); }
 .proof p:last-child { margin-bottom:0; }
 .legend td:first-child { white-space:nowrap; }
 .swatch { display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-right:6px; border-radius:2px; }
 .btn[hidden] { display:none; }
 body.content-admin .hero { background:var(--hdx-primary-05); border-top-color:var(--hdx-primary-7); }
 body.content-team .hero { background:var(--hdx-success-05); border-top-color:var(--hdx-success-7); }
-body.content-public .hero { background:var(--hdx-warning-05); border-top-color:var(--hdx-warning-8); }
+body.content-public .hero { background:var(--hdx-warning-05); border-top-color:var(--hdx-warning-5); }

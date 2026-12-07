@@ -15,7 +15,7 @@
 <div class="gate-box">
 <p id="asked">You asked for <code></code>. You are not signed in, so the server answered with status 401 and sent this page in its place. <strong>Nothing from the page you asked for reached your browser.</strong></p>
 </div>
-<p id="count">Going to Microsoft sign-in in <span id="secs">4</span> seconds …</p>
+<p id="count">Going to Microsoft sign-in in <span id="secs">4</span> <span id="unit">seconds</span> …</p>
 <p><a id="go" class="btn" href="/.auth/login/aad">Sign in now</a><button id="stop" class="btn btn-2" type="button">Stay on this page</button></p>
 <p class="topnav"><a href="/entra-test/">← All test pages</a></p>
 </main></div>
@@ -24,21 +24,37 @@
 // Name the page the user asked for. The address bar still shows it: the server swapped in this page.
 (() => {
   const el = document.getElementById("asked");
-  const direct = /\/entra-test\/(signin|denied)\.html$/.test(location.pathname);
+  const direct = /\/entra-test\/(signin|denied)(\.html)?$/.test(location.pathname);
   if (direct) el.textContent = "You opened this gate page directly, so no other page was asked for.";
   else el.querySelector("code").textContent = location.pathname;
 })();
 </script>
 <script>
 // Send the user to Microsoft sign-in after a short pause, and back to the page they asked for.
-// A second visit within 30 seconds does not send the user again, so a failed sign-in cannot loop.
-(() => {
-  const page = /\/entra-test\/(signin|denied)\.html$/.test(location.pathname) ? "/entra-test/" : location.pathname + location.search;
+// Not when already signed in. A second visit within 30 seconds of the last sign-in attempt does
+// not send the user again, so a failed sign-in cannot loop.
+(async () => {
+  const direct = /\/entra-test\/(signin|denied)(\.html)?$/.test(location.pathname);
+  const page = direct ? "/entra-test/" : location.pathname + location.search;
   const go = "/.auth/login/aad?post_login_redirect_uri=" + encodeURIComponent(location.origin + page);
-  const count = document.getElementById("count"), stop = document.getElementById("stop");
-  document.getElementById("go").href = go;
+  const count = document.getElementById("count"), stop = document.getElementById("stop"), btn = document.getElementById("go");
+  btn.href = go;
   const key = "entraTestSignin";
-  if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 30000) {
+  const stamp = () => { try { sessionStorage.setItem(key, String(Date.now())); } catch (e) {} };
+  btn.addEventListener("click", stamp);
+  let signedIn = false;
+  try {
+    const r = await fetch("/.auth/me", { cache: "no-store", credentials: "same-origin" });
+    signedIn = r.ok && !!(await r.json()).clientPrincipal;
+  } catch (e) {}
+  if (signedIn) {
+    count.textContent = "You are already signed in, so this page will not send you to sign in.";
+    stop.hidden = true;
+    return;
+  }
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(key) || 0); } catch (e) {}
+  if (Date.now() - last < 30000) {
     count.textContent = "You came back here less than 30 seconds after the last sign-in, so this page will not send you again. Use the button to try once more.";
     stop.hidden = true;
     return;
@@ -46,9 +62,13 @@
   let left = 4;
   const timer = setInterval(() => {
     left -= 1;
-    if (left > 0) { document.getElementById("secs").textContent = String(left); return; }
+    if (left > 0) {
+      document.getElementById("secs").textContent = String(left);
+      document.getElementById("unit").textContent = left === 1 ? "second" : "seconds";
+      return;
+    }
     clearInterval(timer);
-    sessionStorage.setItem(key, String(Date.now()));
+    stamp();
     location.replace(go);
   }, 1000);
   stop.addEventListener("click", () => {

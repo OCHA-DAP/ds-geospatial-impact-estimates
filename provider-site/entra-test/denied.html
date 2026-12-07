@@ -23,7 +23,7 @@
 // Name the page the user asked for. The address bar still shows it: the server swapped in this page.
 (() => {
   const el = document.getElementById("asked");
-  const direct = /\/entra-test\/(signin|denied)\.html$/.test(location.pathname);
+  const direct = /\/entra-test\/(signin|denied)(\.html)?$/.test(location.pathname);
   if (direct) el.textContent = "You opened this gate page directly, so no other page was asked for.";
   else el.querySelector("code").textContent = location.pathname;
 })();
