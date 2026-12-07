@@ -1,0 +1,27 @@
+/* Entra ID access test. Two kinds of page, styled to look nothing alike:
+   gate pages (grey stripes, lock): the server sends these INSTEAD of a protected page (401, 403);
+   content pages (coloured banner): the real page, sent only to someone with the role. */
+.band { max-width:none; margin:0; padding:10px var(--hdx-space-10); color:var(--hdx-neutral-0); font-size:var(--hdx-fs-s); font-weight:var(--hdx-fw-semibold); letter-spacing:.06em; text-transform:uppercase; }
+body.gate { background:repeating-linear-gradient(135deg, var(--hdx-neutral-1) 0 16px, var(--hdx-neutral-2) 16px 32px); }
+body.gate .band { background:var(--hdx-neutral-85); }
+body.gate .wrap, body.gate .hero { background:var(--hdx-neutral-05); }
+body.gate .hero { border-top-color:var(--hdx-neutral-6); }
+.gate-title { display:flex; align-items:center; gap:12px; }
+.gate-title svg { flex:none; width:36px; height:36px; color:var(--hdx-neutral-7); }
+.gate-box { border:2px dashed var(--hdx-neutral-4); border-radius:var(--hdx-radius-sm); padding:var(--hdx-space-4) var(--hdx-space-5); margin:0 0 var(--hdx-space-5); background:var(--hdx-neutral-0); }
+.gate-box p:last-child { margin-bottom:0; }
+#count { font-size:var(--hdx-fs-l); font-weight:var(--hdx-fw-semibold); }
+body.content-admin { background:var(--hdx-primary-2); }   body.content-admin .band { background:var(--hdx-primary-7); }
+body.content-team { background:var(--hdx-success-2); }    body.content-team .band { background:var(--hdx-success-7); }
+body.content-public { background:var(--hdx-warning-2); }    body.content-public .band { background:var(--hdx-warning-8); }
+.proof { border-left:8px solid; padding:var(--hdx-space-4) var(--hdx-space-5); margin:0 0 var(--hdx-space-5); font-size:var(--hdx-fs-l); line-height:1.4; }
+.content-admin .proof { border-color:var(--hdx-primary-7); background:var(--hdx-primary-05); }
+.content-team .proof { border-color:var(--hdx-success-7); background:var(--hdx-success-05); }
+.content-public .proof { border-color:var(--hdx-warning-8); background:var(--hdx-warning-05); }
+.proof p:last-child { margin-bottom:0; }
+.legend td:first-child { white-space:nowrap; }
+.swatch { display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-right:6px; border-radius:2px; }
+.btn[hidden] { display:none; }
+body.content-admin .hero { background:var(--hdx-primary-05); border-top-color:var(--hdx-primary-7); }
+body.content-team .hero { background:var(--hdx-success-05); border-top-color:var(--hdx-success-7); }
+body.content-public .hero { background:var(--hdx-warning-05); border-top-color:var(--hdx-warning-8); }
