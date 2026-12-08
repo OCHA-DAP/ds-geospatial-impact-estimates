@@ -47,7 +47,7 @@ jobs:
           app_location: provider-site
           skip_app_build: true
           output_location: ""
-          api_location: api-spike
+          api_location: spike-read
           production_branch: main
 
   close_preview:

@@ -1,0 +1,3 @@
+# THROWAWAY test, never merged. First step: the standard library only, so that a later
+# failure can only be about the weight of the geospatial libraries.
+azure-functions==1.26.0

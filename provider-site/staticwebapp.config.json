@@ -34,7 +34,7 @@
     }
   },
   "platform": {
-    "apiRuntime": "node:20"
+    "apiRuntime": "python:3.11"
   },
   "globalHeaders": {
     "X-Content-Type-Options": "nosniff",
