@@ -202,7 +202,7 @@ At most five things. Which ones appear depends on the kind of file.
 | 2 | Where damage is | Files with columns | The one column that fits, or a choice; or "every row is a damaged building" when none fits |
 | 3 | What counts as damaged | Always | Flag or classes: the values with their counts, each marked damaged, not damaged or not assessed. Score: a threshold and its direction |
 | 4 | What was analysed | Always | The area file found beside the product; or "every row is a building that was assessed"; or "not stated" |
-| 5 | Does this replace an earlier delivery | Only when the organisation already has one for the event | The most recent one |
+| 5 | How this relates to what the organisation delivered before for the event | Only when the organisation already has a delivery for the event | A separate product, an update of an earlier one, or a replacement for it: see the [versions design](2026-12-08-delivery-versions-design.md) |
 
 For a raster, confirmations 2 and 3 become: which band, which pixel values or threshold
 count as damaged, and whether empty pixels mean "not analysed" or "nothing found". The
@@ -239,7 +239,8 @@ specification
                  an area file: HDX dataset id, HDX file id, bytes, sha256
                  the rows themselves
                  not stated
-  replaces     an earlier delivery's id, or nothing
+  relation     starts a line, or updates or replaces a line of the same organisation
+               (see the versions design)
 ```
 
 Rules:
@@ -329,8 +330,8 @@ reads.
   every accepted delivery: the per-delivery facts are joined into the event's gold, and
   platinum is built from that. The development viewer reads platinum (ADR-0047).
 - **Return** changes nothing on any viewer.
-- **Replace.** When an accepted delivery replaces an earlier one, the rebuild leaves the
-  earlier one out.
+- **Versions.** A delivery starts a line, updates one or replaces one, and the rebuild
+  resolves each line before it joins them. The rules are in the [versions design](2026-12-08-delivery-versions-design.md).
 - **Public.** The publish step is unchanged, and a rehearsal event is never published
   (ADR-0048).
 - **Licences** are shown as HDX states them and checked nowhere, at accept or at publish
@@ -348,9 +349,10 @@ cards and the extents raise for a source they do not know.
 
 For an event built by the generic step:
 
-- **A source is one organisation's line of deliveries for an event:** a delivery and the
-  ones it replaced. Its name is the organisation's name from the registry. If an
-  organisation has two lines in one event, the HDX dataset title is added.
+- **A source is one organisation's line of deliveries for an event:** a first delivery and
+  everything that later updated or replaced it. Its name is the organisation's name from
+  the registry. If an organisation has two lines in one event, each carries the release date
+  of its first delivery (see the [versions design](2026-12-08-delivery-versions-design.md)).
 - The event build writes each source's name, colour, order, the names of its fields in the
   building tiles, whether it has an analysed set, and its extent into `meta/sources.json`.
   The viewer uses them when they are there and keeps its tables for the two existing events.
@@ -452,8 +454,8 @@ Rules:
   Microsoft in Venezuela was placed by overlap, and the generic rule places by containment.
 - **End to end on the rehearsal event.** A test organisation submits a link; the reading
   appears; it confirms; the preview appears; a reviewer accepts; the development viewer
-  shows it. A second delivery adds to the event. A replacing delivery swaps the first. A
-  reset empties the event.
+  shows it. A second delivery adds to the event. The version scenarios of the
+  [versions design](2026-12-08-delivery-versions-design.md) are replayed. A reset empties the event.
 
 ## Build order
 
@@ -492,7 +494,8 @@ Each is a default that can be overturned in review.
   Venezuela rule. Overlap can count a neighbour that shares a wall. The comparison in slice
   2 shows what the choice does to the numbers.
 - **Damage is damaged, not damaged or not assessed.** No grades in the first version.
-- **A source is an organisation's line of deliveries,** named after the organisation.
+- **A source is an organisation's line of deliveries,** named after the organisation. How
+  deliveries of one line relate is in the [versions design](2026-12-08-delivery-versions-design.md), added the same day.
 - **The preview lives beside the delivery records and is served through the provider
   site.** That needs no new key in the site, and nothing public can read it.
 - **The provider registry's approval model is not a precondition for slices 1 to 3.** A job
