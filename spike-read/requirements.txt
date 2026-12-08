@@ -1,3 +1,11 @@
-# THROWAWAY test, never merged. First step: the standard library only, so that a later
-# failure can only be about the weight of the geospatial libraries.
+# THROWAWAY test, never merged. The versions weighed on 2026-12-07 for Linux and Python 3.11:
+# 363 MB unpacked, 107 MB zipped. The job installs the same list.
 azure-functions==1.26.0
+certifi==2026.11.20
+geopandas==1.2.1
+pyogrio==0.13.0
+rasterio==1.4.4
+numpy==2.4.6
+pandas==3.1.2
+shapely==2.2.0
+pyproj==3.7.2

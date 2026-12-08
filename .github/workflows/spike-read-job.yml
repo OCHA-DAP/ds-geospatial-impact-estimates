@@ -1,0 +1,32 @@
+# THROWAWAY test, never merged. Runs the same reading as the test API on the provider site's
+# preview (spike-read/shared_code/reading.py), in a job, so the two waits can be compared.
+# It holds no secrets and reads three fixed public files from HDX.
+name: TEST ONLY - time the file reading in a job
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["spike-read/**", ".github/workflows/spike-read-job.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: spike-read/requirements.txt
+      - name: Install the reader's libraries (Python 3.11, the same list as the site)
+        run: |
+          uv venv --python 3.11 "$RUNNER_TEMP/venv"
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -r spike-read/requirements.txt
+      - name: Read the three fixed files
+        run: |
+          for c in small large raster; do
+            "$RUNNER_TEMP/venv/bin/python" -I spike-read/shared_code/reading.py "$c"
+          done
