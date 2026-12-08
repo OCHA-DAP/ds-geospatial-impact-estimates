@@ -3,6 +3,8 @@ test's own temporary folder: no provider's file is in the repository."""
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 import warnings
 import zipfile
 from pathlib import Path
@@ -11,6 +13,8 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 from shapely.geometry import Point, Polygon, box
+
+from gie.delivery import hdx
 
 UTM = "EPSG:32619"  # the zone of the Venezuelan coast, in metres
 X0, Y0 = 730_000.0, 1_160_000.0  # a corner near Caracas, in that zone
@@ -31,6 +35,9 @@ class Make:
         p = self.folder / name
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
+
+    def sha256(self, name: str) -> str:
+        return hashlib.sha256(self.path(name).read_bytes()).hexdigest()
 
     def buildings(self, name, n=60, crs=UTM, columns=None, missing=0, invalid=0) -> Path:
         """n squares of varied size, 40 to 400 m2, on a 30 m grid. The first `missing` have no
@@ -145,3 +152,53 @@ def events():
         "closed-a": event("closed-a", "closed", [-68.0, 9.0, -66.0, 11.0]),
         "open-b": event("open-b", "rehearsal", [0.0, 0.0, 1.0, 1.0]),
     }
+
+
+@pytest.fixture
+def fake_hdx():
+    """A stand-in for HDX. `files` is a dict of name to path, or a list of (name, path) pairs
+    when two files share a name. The first file is the product; the rest are its siblings, each
+    with its own file id. Returns (link, lookup, download), with the signatures gie.delivery.hdx
+    gives them."""
+
+    def build(files):
+        pairs = list(files.items()) if isinstance(files, dict) else list(files)
+        dataset_id = "9a8b7c6d-0000-4000-8000-00000000000a"
+        ids = [f"{i:08x}-0000-4000-8000-000000000000" for i in range(1, len(pairs) + 1)]
+        by_id = dict(zip(ids, pairs, strict=True))
+
+        def lookup(dataset, resource_id):
+            name, path = by_id[resource_id]
+            return hdx.HdxFile(
+                dataset_id=dataset_id,
+                resource_id=resource_id,
+                name=name,
+                format=Path(name).suffix.lstrip(".").upper(),
+                bytes=path.stat().st_size,
+                url=f"{hdx.HDX}/dataset/{dataset_id}/resource/{resource_id}/download/{name}",
+                record={
+                    "organisation": "Some Organisation",
+                    "title": "Some title",
+                    "licence": "CC BY",
+                },
+                siblings=tuple(
+                    hdx.Sibling(other, by_id[other][0], "", by_id[other][1].stat().st_size, True)
+                    for other in ids
+                    if other != resource_id
+                ),
+            )
+
+        def download(file, folder):
+            name, path = by_id[file.resource_id]
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / name
+            if target.exists():
+                raise AssertionError(
+                    f"{name} would overwrite a file already downloaded to {folder}"
+                )
+            shutil.copyfile(path, target)
+            return target, hashlib.sha256(path.read_bytes()).hexdigest(), path.stat().st_size
+
+        return f"{hdx.HDX}/dataset/some-dataset/resource/{ids[0]}", lookup, download
+
+    return build
