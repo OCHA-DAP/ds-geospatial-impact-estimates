@@ -1,10 +1,10 @@
-# THROWAWAY test, never merged. The versions weighed on 2026-12-07 for Linux and Python 3.11:
-# 363 MB unpacked, 107 MB zipped. The job installs the same list.
+# THROWAWAY test, never merged. Vector libraries only, at the versions weighed on 2026-12-07
+# (72 MB zipped). With rasterio added the set zipped to 107 MB, and the site refused it on
+# 2026-12-08: "The limit for this Static Web App is 104857600 bytes." The job adds rasterio itself.
 azure-functions==1.26.0
 certifi==2026.11.20
 geopandas==1.2.1
 pyogrio==0.13.0
-rasterio==1.4.4
 numpy==2.4.6
 pandas==3.1.2
 shapely==2.2.0

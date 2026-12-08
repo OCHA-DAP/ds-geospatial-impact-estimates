@@ -21,10 +21,11 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: spike-read/requirements.txt
-      - name: Install the reader's libraries (Python 3.11, the same list as the site)
+      # The site's list, plus rasterio: the site refused the set with rasterio in it (over its 100 MB limit).
+      - name: Install the reader's libraries (Python 3.11, the site's list plus rasterio)
         run: |
           uv venv --python 3.11 "$RUNNER_TEMP/venv"
-          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -r spike-read/requirements.txt
+          uv pip install --python "$RUNNER_TEMP/venv/bin/python" -r spike-read/requirements.txt rasterio==1.4.4
       - name: Read the three fixed files
         run: |
           for c in small large raster; do
