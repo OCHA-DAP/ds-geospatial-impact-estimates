@@ -13,25 +13,6 @@ Builds on the [provider registry design](2026-11-27-provider-registry-design.md)
 model, delivery states) and on ADR-0044, ADR-0047 and ADR-0048. Companion decision:
 [ADR-0049](../../decisions/0049-provider-files-read-by-a-job-not-in-the-site.md).
 
-## One decision needed
-
-**May an accepted delivery whose licence is not open be shown on the development viewer?**
-
-The development viewer's address is not advertised, but anyone who has it can open it, and
-its data can be downloaded without signing in. So "on the development viewer" is short of
-published and is still reachable by anyone. For an open licence that is no issue. For a
-licence that restricts display, it could breach the provider's terms, and it cannot be
-undone.
-
-- **A. As agreed on 2026-12-07:** accept shows every delivery on the development viewer, and
-  the licence is checked at the publish step only.
-- **B. A hold at accept (written in below as the default):** when HDX states an open
-  licence, accept works as in A. For any other licence, the review page shows the licence
-  text and the reviewer has to confirm that it allows the development viewer. Without that,
-  the delivery is accepted and stays at the preview.
-
-B costs one tick on the review page.
-
 ## Intent
 
 When a provider submits a delivery, the platform processes it with no one writing code for
@@ -62,6 +43,7 @@ These are the product owner's decisions, with their dates. The design takes them
 | No new emails. The page shows what was found and the provider confirms there. | 2026-12-08 |
 | For the proof of concept the file is read by a job, and the provider sees the result later, not while filling in the form. Reading inside the provider site is parked (ADR-0049). | 2026-12-08 |
 | Providers are approved before they can submit, as the provider registry design sets out (its decision 3). Designed, not built, and not part of this document. | 2026-11-27, restated 2026-12-08 |
+| Licences are not checked for now: every delivery is treated as open. A gate is built later if one is needed. | 2026-12-08 |
 
 ## Goals
 
@@ -96,10 +78,7 @@ The work has failed, even if it runs, when any of these is true:
 - A number on a viewer rests on a guess nobody confirmed.
 - An automatic job can write the published folders, so a delivery could reach the public
   without the publish step.
-- Before a reviewer accepts a delivery, anything from it (its rows, its reading, its
-  preview) can be fetched by anyone other than its provider and the reviewers.
-- A delivery whose licence restricts display reaches the development viewer without a
-  reviewer having confirmed that the licence allows it.
+- Anything about a delivery shows on a viewer before a reviewer accepts it.
 - A person's name or address appears in a public log, a run input or a file a job writes.
 - A job that holds a storage key opens a provider's file with a geospatial library.
 - A failed or unfinished step looks like "no damage found".
@@ -286,7 +265,7 @@ This part opens the provider's file, so it runs in a job that holds no key.
 The file itself is kept, as the provider registry design already says ("fetched into
 bronze"). HDX lets a file be replaced in place, so without our own copy an accepted
 delivery could not be processed again after a rule is fixed or a grade is added. The read
-job hands the file on locked, and the write job stores it without opening it: beside the
+job hands the file on, and the write job stores it without opening it: beside the
 delivery records until a reviewer accepts, and in `bronze` from then on. The submission page
 says that a copy is kept for processing.
 
@@ -348,18 +327,15 @@ reads.
 - **Accept** uses the existing review gate. At the job's next run the event is rebuilt from
   every accepted delivery: the per-delivery facts are joined into the event's gold, and
   platinum is built from that. The development viewer reads platinum (ADR-0047).
-- **Licence hold at accept** (the decision at the top; B is written in). The development
-  viewer's data can be fetched by anyone who has its address. A delivery whose HDX licence
-  is not on a short list of open licences joins the rebuild only when the reviewer has
-  confirmed, on the review page, that the licence allows the development viewer. Otherwise
-  it is accepted and stays at the preview, and its state says so.
 - **Return** changes nothing on any viewer.
 - **Replace.** When an accepted delivery replaces an earlier one, the rebuild leaves the
   earlier one out.
 - **Public.** The publish step is unchanged, and a rehearsal event is never published
-  (ADR-0048). One thing has to exist before a real event built this way is published: a
-  hold for deliveries whose licence is not open. The publish step has no filter per source
-  today. That is recorded here as a dependency and is not designed here.
+  (ADR-0048).
+- **Licences** are shown as HDX states them and checked nowhere, at accept or at publish
+  (decided 2026-12-08). Two facts for whoever builds a gate later: the development viewer's
+  data can be fetched by anyone who has its address, and the publish step has no filter per
+  source.
 
 ## The viewer: names and colours from data
 
@@ -401,7 +377,7 @@ Each run does whatever is waiting:
 | Job | Holds | Does |
 |---|---|---|
 | Plan | A key that reads the registry folder | Lists deliveries that need a reading, a processing or an event rebuild. Passes on a work list: a number per delivery that says nothing about it, with HDX ids, checksums and confirmed answers. No name, no address, no organisation |
-| Read | No key | Runs the reader for new deliveries, and normalises confirmed ones. Hands its results on as files, locked with a public key |
+| Read | No key | Runs the reader for new deliveries, and normalises confirmed ones. Hands its results on as files |
 | Write | The registry folder's key and a working key | Stores readings and results beside the deliveries. Places, builds previews, rebuilds events with newly accepted deliveries |
 
 - **The wait.** The provider's wait for a reading is the time to the next scheduled run,
@@ -425,10 +401,11 @@ Each run does whatever is waiting:
   and the work list hold delivery numbers, HDX ids, confirmed answers and states: never a
   name, an address, an organisation, a reading or a file's rows. So anyone can see that
   some delivery of a given HDX file is being processed and what was confirmed about it, and
-  nobody can see who submitted it. What the read job hands to the write job (readings and
-  normalised tables) is locked with a public key kept in the repository, and only the write
-  job holds the private key. The read job still holds no secret. A provider's licence may
-  not allow copies, so no readable copy of the rows is left where the public can fetch it.
+  nobody can see who submitted it. What the read job hands to the write job (the file, its
+  reading and its normalised table) can be fetched by any signed-in GitHub user while
+  GitHub keeps it, so it is kept for the shortest time GitHub allows. That is accepted while
+  every delivery is treated as open: the files are public on HDX already. Locking these
+  files is the first thing to add if a licence gate is built.
 - **Tools.** Building tiles needs `tippecanoe` and `portolan`, which today are installed by
   hand on a laptop and declared nowhere. The workflow pins both.
 
@@ -449,7 +426,6 @@ What the provider sees on the organisation page, and the reviewer in the queue:
 | The file on HDX changed | The checksum no longer matches. A new reading is waiting for confirmation |
 | Accepted, on the development viewer | The event was rebuilt with it |
 | Accepted, waiting for the next rebuild | Accepted, and the rebuild has not run yet |
-| Accepted, held at the preview: licence | Accepted. The licence is not open and no reviewer has confirmed it allows the development viewer |
 | Returned: … | The reviewer's note |
 
 Rules:
@@ -525,8 +501,8 @@ Each is a default that can be overturned in review.
   inside the site, which is parked.
 - **The submission page checks the link against HDX's public record at once.** It is the one
   instant answer that involves no server of ours and opens no file.
-- **What one job hands to the next is locked with a public key.** The repository is public,
-  and some providers' licences do not allow copies.
+- **What one job hands to the next is not locked.** With every delivery treated as open
+  there is nothing to protect, and a lock would mean one more key to keep.
 - **The work list is public.** It shows HDX ids and confirmed answers under numbers that
   name nobody. Hiding it too would put a secret in the job that opens provider files.
 - **When rows disagree about one building, damaged wins.**
@@ -542,13 +518,11 @@ too:
   so. It is a different valid method, stated where the provider and the reviewer see it.
 - **One Overture release per event.** The rehearsal event uses a copy of Venezuela's set.
 - **No "native data" view for these events in the first version.**
-- **Which licences count as open** is a short list the maintainer keeps beside the event
-  registry.
 
 ## Out of scope
 
-Everything under Non-goals. Also: the licence hold in the publish step (a dependency, named
-above), and telling the provider by email.
+Everything under Non-goals. Also: any licence gate (decided 2026-12-08: not now), and
+telling the provider by email.
 
 ## Left to the builder
 
