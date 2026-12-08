@@ -133,6 +133,10 @@ two seams tests replace. Their defaults use `urllib` with
 `methodology_other` when `methodology == "Other"`; `caveats`; `period` from `dataset_date`;
 `countries` from each `groups[].title`; `dataset_name` from `name`.
 
+When HDX answers 403 or 404 (`urllib.error.HTTPError`), `lookup` and `download` raise
+`HdxError`: a mistyped, deleted or private link is a refusal. Any other HTTP error, a
+timeout or a network failure is not caught: that is a crash, and the run is retried.
+
 - [ ] **Step 1: Write the failing tests** in `tests/delivery/test_hdx.py`
 
 ```python
@@ -210,6 +214,20 @@ def test_download_stops_at_the_cap_when_hdx_states_no_size(tmp_path):
     with pytest.raises(hdx.HdxError, match="larger than the 8 bytes"):
         hdx.download(f, tmp_path, open_stream=lambda u, p: iter([b"hello", b"world"]), max_bytes=8)
 
+def test_a_link_hdx_answers_403_or_404_for_is_a_refusal_and_a_server_error_is_a_crash(tmp_path):
+    def answer(code):
+        def fetch(url): raise urllib.error.HTTPError(url, code, "x", {}, None)
+        return fetch
+    with pytest.raises(hdx.HdxError, match="HDX has no dataset at this link"):
+        hdx.lookup("some-dataset", RID, fetch_json=answer(404))
+    with pytest.raises(hdx.HdxError, match="HDX does not let this dataset be read"):
+        hdx.lookup("some-dataset", RID, fetch_json=answer(403))
+    with pytest.raises(urllib.error.HTTPError):
+        hdx.lookup("some-dataset", RID, fetch_json=answer(503))
+    def gone(url, prefix): raise urllib.error.HTTPError(url, 404, "x", {}, None)
+    with pytest.raises(hdx.HdxError, match="HDX did not serve the file"):
+        hdx.download(hdx.file_from_record(record(), RID), tmp_path, open_stream=gone)
+
 def test_a_redirect_anywhere_else_is_refused_without_its_query_string():
     pin = hdx.OnlyTo(hdx.STORE + RID + "/")
     with pytest.raises(hdx.HdxError, match=r"refused a redirect to https://example\.org/x$"):
@@ -224,7 +242,7 @@ def test_a_redirect_anywhere_else_is_refused_without_its_query_string():
   only, and requires `/dataset/<name>/resource/<uuid>`.
 
 - [ ] **Step 4: Run them and see them pass.** Run: `uv run pytest tests/delivery/test_hdx.py -q`.
-  Expected: `10 passed`.
+  Expected: `11 passed`.
 
 - [ ] **Step 5: Commit.** `git add src/gie/delivery tests/delivery && git commit -m "Delivery reader: from an HDX link to a verified local file"`
 
@@ -296,7 +314,9 @@ Areas are measured in the UTM zone geopandas estimates for the layer.
 A table with one longitude and one latitude column (by name, values within range) becomes
 `points` with `crs = "EPSG:4326 (taken from the longitude and latitude columns)"`.
 A TIFF, by its first four bytes (`II*\0` or `MM\0*`), alone or inside a zip, is one layer of
-kind `raster` with no columns. Zips are read in place (`/vsizip/`), never unpacked.
+kind `raster` with no columns. Zips are read in place (`/vsizip/`), never unpacked. In a
+zip, members with other extensions (a `.txt`, a `.png`, a `.kmz`) are ignored. A zip with no
+member this reader can read is refused and names the extensions it holds.
 
 - Consumes: `hdx.MAX_BYTES`.
 
@@ -311,7 +331,7 @@ def points(path, n=40)
 def lonlat_csv(path, n=30)                                  # columns longitude, latitude, damaged
 def plain_csv(path)                                         # columns district, total
 def shapefile_zip(path, n=60)
-def tif_zip(path)                                           # a zip holding b"II*\x00" + padding, named scene.tif
+def tif_zip(path)                                           # a zip holding scene.tif (b"II*\x00" + padding), readme.txt and preview.png
 ```
 
 - [ ] **Step 2: Write the failing tests** in `tests/delivery/test_facts.py`
@@ -382,6 +402,10 @@ def test_a_zip_with_an_unsafe_or_oversized_member_is_refused(make, tmp_path):
     with pytest.raises(facts.UnreadableFile, match="larger than"):
         facts.read_file(make.shapefile_zip("big.zip"), max_member_bytes=10)
 
+def test_a_zip_with_nothing_readable_is_refused_and_names_what_it_holds(make):
+    with pytest.raises(facts.UnreadableFile, match=r"nothing this reader can read \(\.txt\)"):
+        facts.read_file(make.zip_with_member("notes.zip", "readme.txt", b"hello"))
+
 def test_a_format_nobody_reads_is_refused_by_name(tmp_path):
     p = tmp_path / "notes.pdf"; p.write_bytes(b"%PDF-1.7")
     with pytest.raises(facts.UnreadableFile, match="no reader for .pdf"):
@@ -402,7 +426,7 @@ builder as these tests need them. `make` is the fixture that bundles the builder
   not be read: ".
 
 - [ ] **Step 5: Run them and see them pass.** Run: `uv run pytest tests/delivery/test_facts.py -q`.
-  Expected: `13 passed`.
+  Expected: `14 passed`.
 
 - [ ] **Step 6: Commit.** `git commit -m "Delivery reader: facts about a file, and what kind of file it is"`
 
@@ -556,12 +580,14 @@ proposals    null when refused, else:
 area when it is an upload, `is_area_name` and has a vector extension; it is a candidate when
 it reads as kind `areas` and `covers` the product; otherwise it goes to `skipped` with the
 reason. Exactly one candidate is proposed. Downloads go to a `tempfile.TemporaryDirectory`
-that is removed before `read` returns.
+that is removed before `read` returns. Each file is downloaded into its own subfolder named
+after its file id, because two files of one dataset can share a name.
 
-- [ ] **Step 1: Add a fake HDX to `conftest.py`**: `fake_hdx(files: dict[str, Path])` returns
+- [ ] **Step 1: Add a fake HDX to `conftest.py`**: `fake_hdx(files)` takes a dict of name to
+  path, or a list of `(name, path)` pairs when two files share a name. It returns
   `(link, lookup, download)` where `lookup` builds an `HdxFile` whose first file is the
-  product and the rest are siblings, and `download` copies the synthetic file and returns
-  its real sha256 and size.
+  product and the rest are siblings, each with its own file id, and `download` copies the
+  synthetic file into the folder it is given and returns its real sha256 and size.
 
 - [ ] **Step 2: Write the failing tests** in `tests/delivery/test_reading.py`
 
@@ -589,6 +615,13 @@ def test_an_area_file_that_does_not_cover_the_product_is_listed_as_skipped_with_
     a = reading.read(link, events=events, lookup=lookup, download=download)["proposals"]["analysed"]
     assert a["area_file"] is None and a["skipped"] == [{"name": "aoi.geojson", "reason": "does not cover the file's extent"}]
 
+def test_two_siblings_with_the_same_name_are_both_read(make, fake_hdx, events):
+    link, lookup, download = fake_hdx([("buildings.gpkg", make.buildings("buildings.gpkg")),
+                                       ("aoi.geojson", make.area("a/aoi.geojson", around="buildings")),
+                                       ("aoi.geojson", make.area("b/aoi.geojson", around="elsewhere"))])
+    a = reading.read(link, events=events, lookup=lookup, download=download)["proposals"]["analysed"]
+    assert len(a["candidates"]) == 1 and len(a["skipped"]) == 1 and a["area_file"] == a["candidates"][0]
+
 def test_refusals_are_results_with_a_reason_and_no_proposals(make, fake_hdx, events):
     link, lookup, download = fake_hdx({"cells.geojson": make.cells("cells.geojson")})
     r = reading.read(link, events=events, lookup=lookup, download=download)
@@ -615,7 +648,7 @@ Add an `around` argument to the `area` builder ("buildings" places the square ov
 
 - [ ] **Step 3: Run them and see them fail.** Run: `uv run pytest tests/delivery/test_reading.py -q`.
 - [ ] **Step 4: Implement `reading.py`.**
-- [ ] **Step 5: Run them and see them pass.** Expected: `6 passed`.
+- [ ] **Step 5: Run them and see them pass.** Expected: `7 passed`.
 - [ ] **Step 6: Commit.** `git commit -m "Delivery reader: the reading"`
 
 ---
@@ -653,6 +686,12 @@ The specification: exactly the keys `version`, `event`, `file` (`hdx_dataset`,
 `hdx_resource`, `layer`, `bytes`, `sha256`), `kind`, `damage`, `analysed` (an area file
 gains `hdx_dataset`, `bytes`, `sha256` from the reading), `replaces`.
 
+A column's listed values leave out rows where the value is missing, so the answers cannot
+mark them. The rule is fixed and written into the specification: in the modes `values` and
+`threshold`, `damage` gains `"missing": "not_assessed"`. A row with no value in the damage
+column is never damaged and never analysed. The generic step reads that key and does not
+guess.
+
 Checks in `build`: the reading is version 1 and not refused; the event is one of the
 reading's choices; the column exists; `values`: the column lists its values, the three lists
 are disjoint, name only listed values, and together name every one; `threshold`: the column
@@ -675,6 +714,8 @@ def test_the_specification_has_exactly_its_keys_and_copies_the_checksums():
     assert set(s) == {"version", "event", "file", "kind", "damage", "analysed", "replaces"}
     assert s["file"] == {"hdx_dataset": DID, "hdx_resource": RID, "layer": "buildings", "bytes": 1234, "sha256": "ab" * 32}
     assert s["analysed"] == {"mode": "area_file", "hdx_dataset": DID, "hdx_resource": AREA_ID, "bytes": 99, "sha256": "cd" * 32}
+    assert s["damage"] == {"mode": "values", "column": "damaged", "damaged": ["1"], "not_damaged": ["0"],
+                           "not_assessed": ["unknown"], "missing": "not_assessed"}
     specification.check(s, READING)
 
 @pytest.mark.parametrize("change, message", [
@@ -707,7 +748,8 @@ def test_a_specification_does_not_belong_to_a_reading_of_another_file():
 
 def test_a_threshold_and_every_row_are_accepted_in_their_own_shape():
     t = specification.build(READING, {**ANSWERS, "damage": {"mode": "threshold", "column": "score", "threshold": 0.5, "damaged_when": "at_least"}})
-    assert t["damage"] == {"mode": "threshold", "column": "score", "threshold": 0.5, "damaged_when": "at_least"}
+    assert t["damage"] == {"mode": "threshold", "column": "score", "threshold": 0.5, "damaged_when": "at_least",
+                           "missing": "not_assessed"}
     e = specification.build(READING, {**ANSWERS, "damage": {"mode": "every_row"}, "analysed": {"mode": "not_stated"}})
     assert (e["damage"], e["analysed"]) == ({"mode": "every_row"}, {"mode": "not_stated"})
 ```
@@ -784,7 +826,7 @@ and `ANSWERS` with Task 5's tests through `conftest.py`.
 - [ ] **Step 2: Run them and see them fail.** Run: `uv run pytest tests/delivery/test_cli.py -q`.
 - [ ] **Step 3: Implement `pipelines/delivery.py`** and add its entry to `pipelines/README.md`.
 - [ ] **Step 4: Run them and see them pass.** Expected: `4 passed`. Then the whole package:
-  `uv run pytest tests/delivery -q`, expected `57 passed`, and
+  `uv run pytest tests/delivery -q`, expected `60 passed`, and
   `uv run ruff check src/gie/delivery tests/delivery pipelines/delivery.py`, expected
   `All checks passed!`.
 - [ ] **Step 5: Commit.** `git commit -m "Delivery reader: a command line to read a file and to specify a delivery"`
@@ -808,8 +850,16 @@ and `ANSWERS` with Task 5's tests through `conftest.py`.
 uv run python pipelines/check_reader_against_inspection.py --inspection DIR --expect-cells ID8 [ID8 ...]
 ```
 
-For each file it compares the reading with the record: rows, coordinate system, the column
-names, the extent to three decimals, and the kind. The record's `mode` text maps to a kind
+Before anything is read, it asks HDX for each dataset's current record and compares every
+file's `size` and `last_modified` with the stored copy in `hdx-records/<dataset name>.json`.
+On any difference it lists the differing files by number and exits 2 without reading
+anything: a file that changed is a file that was not opened before, and hand runs open only
+files that were. Each reading then runs through `pipelines/delivery.py read`, so in the
+separate process with the empty environment, never in this process.
+
+For each file it compares the reading with the record: rows, the column names, the extent
+to three decimals, the kind, and, for files with shapes only, the coordinate system (the
+record says "none stated" for tables). The record's `mode` text maps to a kind
 by its start: "building-sized polygons" to `building_polygons`; "points" to `points`;
 "equal-sized cells" to `cells`; "a few large shapes" and "large polygons" to `areas`; "table
 with no coordinates" to `table`; "a coloured picture" and "class raster" and "continuous
@@ -818,8 +868,9 @@ kind is `cells` whatever the record says. Rasters are compared on kind only. It 
 line per file, numbered, with no dataset or file names (`file 07: ok` or `file 07: rows 60
 != 61`), then the totals, and exits 1 when any file differs.
 
-- [ ] **Step 1: Write the script.** It calls `reading.read` in this process: every file it
-  opens was opened before, on 2026-12-07.
+- [ ] **Step 1: Write the script.** It imports nothing from `gie.delivery` that opens a
+  file: it compares HDX's records itself and reads through the command line of Task 6. This
+  is also the first real run of that child process (its tests replace `subprocess.run`).
 - [ ] **Step 2: Run it.** The two ids to pass are the two files of the inspection whose
   record has a median area between 1,800 and 1,900 m2. Expected: `28 files: 28 ok` and exit
   code 0.
