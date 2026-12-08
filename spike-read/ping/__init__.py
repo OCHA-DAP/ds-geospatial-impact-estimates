@@ -45,6 +45,7 @@ def main(req: func.HttpRequest) -> func.HttpResponse:
         "python": sys.version,
         "executable": sys.executable,
         "platform": platform.platform(),
+        "user": os.getuid(),
         "cpus": os.cpu_count(),
         "memory_limit_mb": memory_limit(),
         "tmp_free_mb": round(shutil.disk_usage("/tmp").free / 1048576),

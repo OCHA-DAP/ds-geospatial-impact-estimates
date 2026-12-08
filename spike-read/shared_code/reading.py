@@ -10,6 +10,7 @@ download address.
 """
 import hashlib
 import json
+import os
 import pathlib
 import resource
 import ssl
@@ -192,6 +193,10 @@ def main(argv):
         "seconds_inside_process": round(time.perf_counter() - T0, 2),
         "peak_memory_mb": round(peak / 1048576 if sys.platform == "darwin" else peak / 1024),
         "python": sys.version.split()[0],
+        "process_user": os.getuid(),
+        # A permission check only: the file is never opened. True means this process could read the
+        # environment (in the site: the settings) of the process that started it.
+        "may_read_parent_environment": os.access(f"/proc/{os.getppid()}/environ", os.R_OK),
         "facts": facts,
     }))
 
