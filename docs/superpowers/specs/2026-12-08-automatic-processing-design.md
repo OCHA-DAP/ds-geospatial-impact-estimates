@@ -1,7 +1,8 @@
 # Damage Analysis Platform: from a provider's link to the viewer, with no code per provider
 
 **Date:** 2026-12-08
-**Status:** draft for approval. Nothing is built from it yet.
+**Status:** approved 2026-12-08, with licences treated as open. Build order as written:
+the reader first. Nothing is built from it yet.
 **Driver:** issue #187. The provider side works up to an accepted delivery: register, sign
 in, submit, review. Nothing processes a delivery. The Venezuela pipeline is hand-written
 modules for nine fixed sources, and it cannot fill an event one source at a time. This
