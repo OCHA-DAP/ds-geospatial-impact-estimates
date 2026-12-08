@@ -129,3 +129,19 @@ class Make:
 @pytest.fixture
 def make(tmp_path) -> Make:
     return Make(tmp_path)
+
+
+@pytest.fixture
+def events():
+    """Three events: two that take deliveries (one active, one rehearsal) and a closed one that
+    lies exactly where the active one does."""
+    from gie.events import Event
+
+    def event(event_id, status, bbox):
+        return Event(event_id, event_id.title(), "earthquake", "2026-06-24", ["VE"], bbox, status)
+
+    return {
+        "open-a": event("open-a", "active", [-68.0, 9.0, -66.0, 11.0]),
+        "closed-a": event("closed-a", "closed", [-68.0, 9.0, -66.0, 11.0]),
+        "open-b": event("open-b", "rehearsal", [0.0, 0.0, 1.0, 1.0]),
+    }
