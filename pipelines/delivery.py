@@ -7,9 +7,9 @@ docs/superpowers/specs/2026-12-08-automatic-processing-design.md):
               proposes, or why the file was refused
     specify   a reading + the answers    ->  the specification the pipeline will process
 
-`read` opens a file somebody else made. It therefore runs in a separate process with an empty
-environment, so that nothing in this shell (storage keys, tokens) is in the process that opens
-the file. Until the scheduled job exists, run it only on files that were opened before.
+`read` opens a file somebody else made. It therefore runs in a separate process that is given
+nothing of this shell (no storage key, no token) and only the few GDAL drivers the reader uses.
+Until the scheduled job exists, run it only on files that were opened before.
 
 It touches no storage and no pipeline output: it reads from HDX and writes the files you name.
 
@@ -30,7 +30,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from gie.delivery import reading, specification
+from gie.delivery import facts, reading, specification
 
 CHILD_TIMEOUT_S = 600
 
@@ -40,6 +40,13 @@ def child_command(link: str, out: Path) -> list[str]:
     the reading itself and to write it to `out`."""
     script = str(Path(__file__).resolve())
     return [sys.executable, "-I", script, "read", link, "--in-this-process", "--out", str(out)]
+
+
+def child_environment() -> dict[str, str]:
+    """All the reading process is started with. Nothing of this shell goes in. GDAL_SKIP takes
+    away every driver the reader does not use, so that in that process a file's content cannot
+    choose a driver that reads other files or other machines."""
+    return {"GDAL_SKIP": ",".join(facts.drivers_to_skip())}
 
 
 def _read(link: str, out: Path | None, in_this_process: bool) -> int:
@@ -53,7 +60,7 @@ def _read(link: str, out: Path | None, in_this_process: bool) -> int:
         target = out or Path(tmp) / "reading.json"
         child = subprocess.run(
             child_command(link, target),
-            env={},
+            env=child_environment(),
             capture_output=True,
             text=True,
             timeout=CHILD_TIMEOUT_S,

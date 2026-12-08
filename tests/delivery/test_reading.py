@@ -111,7 +111,7 @@ def test_a_file_that_cannot_be_read_is_a_refusal_that_keeps_its_checksum(make, f
     broken.write_bytes(b"this is not a GeoPackage")
     link, lookup, download = fake_hdx({"broken.gpkg": broken})
     r = read(link, lookup, download, events)
-    assert r["refused"]["rule"] == "file" and "could not be read" in r["refused"]["reason"]
+    assert r["refused"]["rule"] == "file" and "does not start like" in r["refused"]["reason"]
     assert r["file"]["sha256"] == make.sha256("broken.gpkg")  # what was refused is still on record
 
 
@@ -138,4 +138,61 @@ def test_the_summary_says_what_was_found_and_what_needs_confirming(make, fake_hd
 def test_the_summary_of_a_refused_reading_leads_with_the_reason(make, fake_hdx, events):
     link, lookup, download = fake_hdx({"cells.geojson": make.cells("cells.geojson")})
     text = reading.summary(read(link, lookup, download, events))
-    assert text.startswith("Could not be read: grid cells")
+    assert text.startswith("Could not be read: ") and "grid cells" in text.splitlines()[0]
+
+
+# --- from the review of the whole branch -------------------------------------------------------
+
+
+def test_the_summary_says_how_many_rows_have_no_usable_shape(make, fake_hdx, events):
+    holes = make.buildings("holes.gpkg", n=60, missing=12, invalid=8)
+    link, lookup, download = fake_hdx({"holes.gpkg": holes})
+    text = reading.summary(read(link, lookup, download, events))
+    assert "60 rows: 40 building polygons, 12 without a shape, 8 with an invalid shape" in text
+
+    link, lookup, download = fake_hdx({"pts.csv": make.lonlat_csv("pts.csv", n=30, blank=10)})
+    text = reading.summary(read(link, lookup, download, events))
+    assert "30 rows: 20 points, 10 without a shape" in text
+
+
+def test_an_area_file_in_a_format_that_is_not_tried_is_listed_with_the_reason(
+    make, fake_hdx, events
+):
+    link, lookup, download = fake_hdx(
+        {
+            "buildings.gpkg": make.buildings("buildings.gpkg"),
+            "AOI.zip": make.shapefile_zip("AOI.zip"),
+        }
+    )
+    a = read(link, lookup, download, events)["proposals"]["analysed"]
+    assert a["skipped"] == [{"name": "AOI.zip", "reason": "not tried: a .zip file"}]
+
+
+def test_the_reading_lists_the_datasets_other_files(make, fake_hdx, events):
+    link, lookup, download = fake_hdx(
+        {
+            "buildings.gpkg": make.buildings("buildings.gpkg"),
+            "valid_area_mask.geojson": make.area("valid_area_mask.geojson"),
+            "notes.pdf": make.path("notes.pdf"),
+        }
+    )
+    make.path("notes.pdf").write_bytes(b"%PDF-1.7")
+    others = read(link, lookup, download, events)["hdx"]["other_files"]
+    assert [(f["name"], f["stored_by_hdx"]) for f in others] == [
+        ("valid_area_mask.geojson", True),
+        ("notes.pdf", True),
+    ]
+    assert all(
+        set(f) == {"hdx_resource", "name", "format", "bytes", "stored_by_hdx"} for f in others
+    )
+
+
+def test_a_reading_of_a_file_with_an_infinite_value_is_still_strict_json(make, fake_hdx, events):
+    scores = [float("inf")] + [i / 60 for i in range(59)]
+    link, lookup, download = fake_hdx(
+        {"b.gpkg": make.buildings("b.gpkg", n=60, columns={"damage_score": scores})}
+    )
+    r = read(link, lookup, download, events)
+    json.dumps(r, allow_nan=False)  # raises on Infinity or NaN, which JSON does not have
+    column = next(c for c in r["layers"][0]["columns"] if c["name"] == "damage_score")
+    assert column["range"] == [0.0, pytest.approx(58 / 60)]

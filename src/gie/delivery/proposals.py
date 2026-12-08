@@ -123,7 +123,10 @@ def refusal(layers: tuple[Layer, ...]) -> tuple[str, str] | None:
     if layer.kind == "raster":
         return "a raster image: reading rasters is not built yet", "kind raster"
     if layer.kind == "cells":
-        reason = "grid cells, not buildings: deliveries by grid cell are not built yet"
+        reason = (
+            "shapes of one size (grid cells, or markers of one size), not outlines of buildings: "
+            "deliveries by grid cell are not built yet"
+        )
         return reason, "kind cells"
     if layer.kind == "areas":
         reason = (
@@ -132,7 +135,8 @@ def refusal(layers: tuple[Layer, ...]) -> tuple[str, str] | None:
         )
         return reason, "kind areas"
     if layer.kind == "other":
-        return f"{layer.kind_rule}: a delivery needs one kind of shape", "kind other"
+        reason = f"{layer.kind_rule}. A delivery has to be points or outlines of buildings"
+        return reason, "kind other"
     if layer.kind == "table" and reference_ids(layer)[0] is None:
         reason = "a table with neither coordinates nor ids: there is nothing to place on a map"
         return reason, "table without ids"

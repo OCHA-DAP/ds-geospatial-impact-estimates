@@ -136,12 +136,14 @@ def test_a_file_whose_shapes_are_all_invalid_is_refused(make):
 @pytest.mark.parametrize(
     "name, content, reason",
     [
-        ("broken.gpkg", b"this is not what its name says", "could not be read: "),
+        ("misnamed.gpkg", b"this is not what its name says", "does not start like"),
+        ("broken.gpkg", b"SQLite format 3\x00" + b"damaged" * 40, "could not be read: "),
         ("broken.zip", b"this is not what its name says", "could not be read as a zip: "),
         ("scene.tif", b"this is not what its name says", "does not start like one"),
         ("empty.csv", b"", "could not be read as a table: "),
     ],
 )
+@pytest.mark.filterwarnings("ignore:GPKG. bad application_id")
 def test_a_damaged_file_is_refused_with_the_reason(tmp_path, name, content, reason):
     p = tmp_path / name
     p.write_bytes(content)
@@ -152,3 +154,132 @@ def test_a_damaged_file_is_refused_with_the_reason(tmp_path, name, content, reas
 def test_whole_numbers_stored_as_decimals_are_listed_without_the_decimal_point():
     col = facts.profile(pd.DataFrame({"damaged": [0.0, 1.0, None, 1.0]}))[0]
     assert (col.values, col.missing) == ({"1": 2, "0": 1}, 1)
+
+
+# --- from the review of the whole branch -------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name", ["product.geojson", "product.json", "product.gpkg", "product.shp", "product.fgb"]
+)
+def test_a_file_that_points_at_other_data_is_refused_before_gdal_sees_it(make, monkeypatch, name):
+    def gdal_was_asked(*args, **kwargs):
+        raise AssertionError("GDAL was given a file whose first bytes do not fit its name")
+
+    monkeypatch.setattr(facts.pyogrio, "list_layers", gdal_was_asked)
+    with pytest.raises(facts.UnreadableFile, match="does not start like"):
+        facts.read_file(make.pointer(name, make.decoy_csv()))
+
+
+def test_a_pointer_inside_a_zip_is_refused_before_gdal_sees_it(make, monkeypatch):
+    pointer = make.pointer("product.geojson", make.decoy_csv())
+    monkeypatch.setattr(facts.pyogrio, "list_layers", lambda *a, **k: 1 / 0)
+    with pytest.raises(facts.UnreadableFile, match="does not start like"):
+        facts.read_file(make.zip_with_member("p.zip", "product.geojson", pointer.read_bytes()))
+
+
+def test_json_that_is_not_geojson_is_refused_before_gdal_sees_it(make, monkeypatch):
+    monkeypatch.setattr(facts.pyogrio, "list_layers", lambda *a, **k: 1 / 0)
+    recipe = make.path("recipe.geojson")
+    recipe.write_text('{"type": "gdal_streamed_alg", "command_line": "gdal vector pipeline"}')
+    with pytest.raises(facts.UnreadableFile, match="does not start like"):
+        facts.read_file(recipe)
+
+
+@pytest.mark.filterwarnings("ignore:GPKG. bad application_id")
+def test_a_database_that_is_not_a_geopackage_is_refused(make):
+    import sqlite3
+
+    path = make.path("plain.gpkg")
+    with sqlite3.connect(path) as db:
+        db.execute("create table damage (id integer primary key, damaged integer)")
+        db.execute("insert into damage (damaged) values (1)")
+    with pytest.raises(facts.UnreadableFile, match="could not be read: .*GeoPackage"):
+        facts.read_file(path)
+
+
+def test_a_file_that_gdal_reads_with_another_driver_than_its_name_promises_is_refused(make):
+    # TopoJSON is JSON and names shape types, so its first bytes pass; GDAL reads it as TopoJSON
+    topo = make.path("districts.json")
+    topo.write_text(
+        '{"type": "Topology", "arcs": [[[0, 0], [1, 1]]], "objects": {"a": '
+        '{"type": "GeometryCollection", "geometries": [{"type": "LineString", "arcs": [0]}]}}}'
+    )
+    with pytest.raises(facts.UnreadableFile, match="reads as TopoJSON, not as GeoJSON"):
+        facts.read_file(topo)
+
+
+def test_every_listed_format_is_read_and_the_two_dropped_ones_are_named(make):
+    assert one(make.buildings("b.fgb", n=60)).driver == "FlatGeobuf"
+    as_json = make.path("b.json")
+    as_json.write_bytes(make.buildings("b.geojson", n=60).read_bytes())
+    assert one(as_json).driver == "GeoJSON"
+    for name in ("b.parquet", "b.kml"):
+        p = make.path(name)
+        p.write_bytes(b"whatever")
+        with pytest.raises(facts.UnreadableFile, match="no reader for"):
+            facts.read_file(p)
+
+
+@pytest.mark.parametrize("damage", ["encrypted", "deflate64", "crc"])
+def test_a_zip_member_that_cannot_be_unpacked_is_a_refusal_not_a_crash(make, damage):
+    with pytest.raises(facts.UnreadableFile, match="could not be read from the zip"):
+        facts.read_file(make.csv_zip(f"{damage}.zip", damage=damage))
+
+
+def test_an_undamaged_csv_in_a_zip_is_read(make):
+    assert one(make.csv_zip("fine.zip")).kind == "points"
+
+
+def test_coordinates_that_do_not_fit_the_stated_coordinate_system_are_refused(make):
+    reason = "do not fit the coordinate system"
+    with pytest.raises(facts.UnreadableFile, match=reason):
+        facts.read_file(make.buildings("metres.gpkg", crs="EPSG:4326"))
+    with pytest.raises(facts.UnreadableFile, match=reason):
+        facts.read_file(make.points_in_metres_labelled_degrees("metres.geojson"))
+
+
+@pytest.mark.parametrize(
+    "member", ["/tmp/evil.geojson", "folder\\evil.geojson", "a/../../evil.geojson"]
+)
+def test_every_kind_of_unsafe_member_name_refuses_the_zip(make, member):
+    with pytest.raises(facts.UnreadableFile, match="unsafe name"):
+        facts.read_file(make.zip_with_member("bad.zip", member, b"{}"))
+
+
+def test_a_zip_made_by_finder_is_read_without_its_mac_extras(make):
+    lay = one(make.mac_zip("finder.zip"))
+    assert (lay.kind, lay.rows) == ("building_polygons", 60)
+
+
+def test_a_table_with_semicolons_between_columns_is_read(make):
+    lay = one(make.semicolon_csv("euro.csv"))
+    assert (lay.kind, lay.geometry) == ("points", {"Point": 30})
+    assert [c.name for c in lay.columns] == ["longitude", "latitude", "damaged"]
+
+
+def test_a_large_format_tiff_is_recognised_as_a_raster(tmp_path):
+    for first in (b"II+\x00", b"MM\x00+"):
+        p = tmp_path / "big.tif"
+        p.write_bytes(first + b"\x00" * 64)
+        assert one(p).kind == "raster"
+
+
+def test_an_empty_layer_beside_a_full_one_is_not_reported_as_a_file_with_no_rows(make):
+    layers = facts.read_file(make.two_layers_one_empty("two.gpkg"))
+    assert sorted((lay.rows, lay.kind) for lay in layers) == [
+        (0, "table"),
+        (40, "building_polygons"),
+    ]
+
+
+def test_lines_are_named_as_lines_not_as_a_mix(make):
+    lay = one(make.lines("roads.gpkg"))
+    assert lay.kind == "other"
+    assert "LineString" in lay.kind_rule and "mix" not in lay.kind_rule
+
+
+def test_a_range_ignores_values_that_are_not_finite():
+    scores = [0.0, float("inf"), float("-inf")] + [float(i) for i in range(1, 20)]
+    col = facts.profile(pd.DataFrame({"score": scores}))[0]
+    assert col.range == (0.0, 19.0)

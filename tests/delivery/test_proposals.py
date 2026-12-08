@@ -107,9 +107,14 @@ def test_the_event_is_proposed_only_when_exactly_one_that_takes_deliveries_overl
 def test_refusals_come_with_a_reason_for_the_provider():
     assert proposals.refusal((layer(),)) is None
     assert "not built yet" in proposals.refusal((layer(kind="raster"),))[0]
-    assert "grid cells" in proposals.refusal((layer(kind="cells"),))[0]
+    cells = proposals.refusal((layer(kind="cells"),))[0]
+    assert "grid cells" in cells and "markers of one size" in cells
+    lines = facts.Layer("l", "GPKG", "EPSG:4326", 3, None, {"LineString": 3}, (), "other", "x", {})
+    assert proposals.refusal((lines,))[0].endswith(
+        "A delivery has to be points or outlines of buildings"
+    )
     assert "a few large areas" in proposals.refusal((layer(kind="areas"),))[0]
-    assert "LineString, Polygon" in proposals.refusal((layer(kind="other"),))[0]
+    assert "a mix of shapes: LineString, Polygon" in proposals.refusal((layer(kind="other"),))[0]
     assert "2 layers" in proposals.refusal((layer(), layer()))[0]
     totals = layer(kind="table", columns=[col("total", range=(0, 9))])
     assert "neither coordinates nor ids" in proposals.refusal((totals,))[0]

@@ -35,6 +35,7 @@ USER_AGENT = "delivery-reader/0.1"
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _FILE_PATH = re.compile(rf"^/dataset/([^/]+)/resource/({_UUID})(?:/|/download/[^/]+/?)?$", re.I)
 _DATASET_PATH = re.compile(r"^/dataset/[^/]+/?$")
+_ID = re.compile(rf"^{_UUID}$", re.I)
 
 
 class HdxError(ValueError):
@@ -66,7 +67,10 @@ class HdxFile:
 
 def parse_link(link: str) -> tuple[str, str]:
     """(dataset name or id, file id) from a link to one file on HDX."""
-    parts = urllib.parse.urlsplit(link.strip())
+    try:
+        parts = urllib.parse.urlsplit(link.strip())
+    except ValueError as e:  # for example a bracket with no end: not an address at all
+        raise HdxError(f"not a link to a file on HDX: it cannot be read as an address ({e})") from e
     if parts.scheme != "https" or parts.netloc != urllib.parse.urlsplit(HDX).netloc:
         raise HdxError(f"not a link to a file on HDX: it has to start with {HDX}/dataset/")
     if _DATASET_PATH.match(parts.path):
@@ -96,6 +100,10 @@ def _file_name(resource: dict) -> str:
 def file_from_record(record: dict, resource_id: str) -> HdxFile:
     """The file with this id, from a dataset record (the ``result`` of ``package_show``)."""
     dataset_id = str(record["id"])
+    # ids become folder names and parts of addresses further on: nothing but an id passes
+    for an_id in [dataset_id, *(str(r.get("id")) for r in record["resources"])]:
+        if not _ID.match(an_id):
+            raise HdxError(f"HDX's record holds an id that is not an id: {an_id[:60]!r}")
     found = [r for r in record["resources"] if r.get("id") == resource_id]
     if not found:
         raise HdxError(f"HDX's dataset has no file with that id ({resource_id})")

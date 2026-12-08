@@ -12,8 +12,10 @@ and districts.
 
 from __future__ import annotations
 
+import io
 import re
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -23,6 +25,7 @@ import pandas as pd
 import pyogrio
 
 from gie.delivery import hdx
+from gie.delivery.text import value_text
 
 KINDS = ("building_polygons", "points", "cells", "areas", "table", "raster", "other")
 BUILDING_MAX_M2 = 3000.0  # a median shape below this is building-sized
@@ -35,14 +38,37 @@ ID_LIKE = re.compile(
     r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$", re.I
 )
 
-VECTOR = {".gpkg", ".geojson", ".json", ".shp", ".fgb", ".parquet", ".kml"}
+# The formats read as shapes: the extension, and the one GDAL driver that may read it. GDAL picks
+# a driver from a file's CONTENT, not from its name, and some drivers read other files or other
+# machines (a "virtual" file is a pointer to data elsewhere). So a file is handed to GDAL only
+# when its first bytes are what its extension promises (`starts_like`), and what GDAL then says
+# it read it with has to be the driver named here. A format whose first bytes cannot tell it
+# from a pointer file (KML is XML, like the pointer) is not read.
+DRIVER = {
+    ".gpkg": "GPKG",
+    ".geojson": "GeoJSON",
+    ".json": "GeoJSON",
+    ".shp": "ESRI Shapefile",
+    ".fgb": "FlatGeobuf",
+}
+VECTOR = set(DRIVER)
+ALLOWED_DRIVERS = frozenset(DRIVER.values())
+FIRST_BYTES = 65536  # how much of a file is looked at before GDAL is given it
+GEOJSON_TYPE = re.compile(
+    rb'"type"\s*:\s*"(FeatureCollection|Feature|GeometryCollection|Point|MultiPoint|LineString'
+    rb'|MultiLineString|Polygon|MultiPolygon)"'
+)
 TABLE = {".csv"}
 RASTER = {".tif", ".tiff"}
+SEPARATORS = (",", ";", "\t", "|")
 # A shapefile is several files; GDAL reads these beside the .shp. The size guard on zip members
 # covers what gets parsed (vector, table, these). An image is only recognised by its first bytes,
 # and a legitimate one is often larger than the guard once unpacked.
 SHAPEFILE_PARTS = {".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx"}
-TIFF_FIRST_BYTES = (b"II*\x00", b"MM\x00*")
+TIFF_FIRST_BYTES = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # TIFF and BigTIFF
+# What a zip can raise when one member cannot be unpacked: a password, a compression method
+# Python does not read, a failed checksum, damaged or missing compressed bytes.
+ZIP_MEMBER_ERRORS = (RuntimeError, NotImplementedError, zipfile.BadZipFile, zlib.error, EOFError)
 LONGITUDE = re.compile(r"^(lon|lng|long|longitude|x|centroid_x|lon_.*|.*_lon)$", re.I)
 LATITUDE = re.compile(r"^(lat|latitude|y|centroid_y|lat_.*|.*_lat)$", re.I)
 DEGREES = "EPSG:4326 (taken from the longitude and latitude columns)"
@@ -87,12 +113,26 @@ class Layer:
     shapes: dict[str, float | int]  # counts of missing, empty, invalid and duplicate shapes; sizes
 
 
-def value_text(value: object) -> str:
-    """The one way a column's value is written as text, here and wherever a provider's marked
-    values are matched against rows. A whole number is written without a decimal point."""
-    if isinstance(value, float) and value.is_integer():
-        return str(int(value))
-    return str(value)
+def drivers_to_skip() -> list[str]:
+    """Every vector driver GDAL has here, except the few this reader uses. The command line gives
+    this list to the reading process as GDAL_SKIP, so that there a file's content cannot choose
+    any other driver at all."""
+    return sorted(set(pyogrio.list_drivers()) - ALLOWED_DRIVERS)
+
+
+def starts_like(suffix: str, head: bytes) -> bool:
+    """True when a file's first bytes are what its extension promises."""
+    if suffix == ".gpkg":
+        return head.startswith(b"SQLite format 3\x00")
+    if suffix == ".shp":
+        return head[:4] == b"\x00\x00\x27\x0a"
+    if suffix == ".fgb":
+        return head[:3] == b"fgb" and head[4:7] == b"fgb"
+    if suffix in (".geojson", ".json"):
+        text = head.removeprefix(b"\xef\xbb\xbf").lstrip()
+        is_geojson = text.startswith(b"{") and GEOJSON_TYPE.search(head) is not None
+        return is_geojson and b"gdal_streamed_alg" not in head
+    return False
 
 
 def profile(table: pd.DataFrame) -> tuple[Column, ...]:
@@ -113,7 +153,7 @@ def profile(table: pd.DataFrame) -> tuple[Column, ...]:
                 missing=int(len(series) - len(present)),
                 distinct=distinct,
                 values={str(k): int(v) for k, v in counts.items()} if few else None,
-                range=(float(present.min()), float(present.max())) if numeric and not few else None,
+                range=_range(present) if numeric and not few else None,
                 unique=len(series) > 0 and len(present) == len(series) and distinct == len(series),
                 id_like_share=0.0
                 if numeric or distinct == 0
@@ -121,6 +161,13 @@ def profile(table: pd.DataFrame) -> tuple[Column, ...]:
             )
         )
     return tuple(columns)
+
+
+def _range(numbers: pd.Series) -> tuple[float, float] | None:
+    """The smallest and largest finite value. Infinity is not a number a threshold can be set
+    against, and it cannot be stored in JSON."""
+    finite = numbers[np.isfinite(numbers.astype("float64"))]
+    return (float(finite.min()), float(finite.max())) if len(finite) else None
 
 
 def kind_of(shape_types: set[str], rows: int, areas_m2: np.ndarray | None) -> tuple[str, str]:
@@ -143,7 +190,10 @@ def kind_of(shape_types: set[str], rows: int, areas_m2: np.ndarray | None) -> tu
         if median < BUILDING_MAX_M2:
             return "building_polygons", f"building-sized polygons (median {median:,.0f} m2)"
         return "areas", f"large polygons (median {median:,.0f} m2): blocks or districts"
-    return "other", "a mix of shapes: " + ", ".join(sorted(shape_types))
+    names = ", ".join(sorted(shape_types))
+    if shape_types & {"Point", "MultiPoint", "Polygon", "MultiPolygon"}:
+        return "other", f"a mix of shapes: {names}"
+    return "other", f"{names} shapes, which are neither points nor outlines of buildings"
 
 
 def _table_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
@@ -200,8 +250,8 @@ def _table_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
 
 
 def _vector_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
-    if len(table) == 0:
-        raise UnreadableFile("the file holds no rows")
+    if len(table) == 0:  # an empty layer; the file is refused only when every layer is empty
+        return Layer(name, driver, None, 0, None, {}, (), "table", "an empty layer", {})
     if not isinstance(table, gpd.GeoDataFrame):
         return _table_layer(table, name, driver)
     shapes = table.geometry
@@ -219,6 +269,13 @@ def _vector_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
     usable = present[valid]
     if usable.empty:
         raise UnreadableFile("none of the file's shapes is valid")
+    bounds = [float(v) for v in usable.to_crs(4326).total_bounds]
+    fits = all(np.isfinite(bounds)) and -180 <= bounds[0] <= bounds[2] <= 180
+    if not (fits and -90 <= bounds[1] <= bounds[3] <= 90):
+        raise UnreadableFile(
+            f"the coordinates do not fit the coordinate system the file states "
+            f"({table.crs.to_string()}): the file may be in another one"
+        )
     types = {str(k): int(v) for k, v in present.geom_type.value_counts().items()}
     counts: dict[str, float | int] = {
         "missing": int(missing.sum()),
@@ -235,7 +292,7 @@ def _vector_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
             float(np.mean(np.abs(areas - median) <= CELL_TOLERANCE * median)), 4
         )
     kind, rule = kind_of(set(types), len(usable), areas)
-    west, south, east, north = (float(v) for v in usable.to_crs(4326).total_bounds)
+    west, south, east, north = bounds
     return Layer(
         name=name,
         driver=driver,
@@ -250,24 +307,36 @@ def _vector_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
     )
 
 
-def _read_vector(source: str) -> tuple[Layer, ...]:
-    """Every layer of a vector file. ``source`` is a path GDAL understands."""
+def _read_vector(source: str, name: str, head: bytes) -> tuple[Layer, ...]:
+    """Every layer of a vector file. ``source`` is a path GDAL understands, ``name`` the file's
+    own name and ``head`` its first bytes."""
+    suffix = PurePosixPath(name).suffix.lower()
+    if not starts_like(suffix, head):
+        raise UnreadableFile(f"{name} is named {suffix} and does not start like such a file")
     try:
         names = [str(row[0]) for row in pyogrio.list_layers(source)]
         if not names:
             raise UnreadableFile("the file holds no layer")
         out = []
-        for name in names:
-            driver = str(pyogrio.read_info(source, layer=name)["driver"])
-            out.append(_vector_layer(pyogrio.read_dataframe(source, layer=name), name, driver))
-        return tuple(out)
+        for layer in names:
+            driver = str(pyogrio.read_info(source, layer=layer)["driver"])
+            if driver != DRIVER[suffix]:
+                raise UnreadableFile(f"{name} reads as {driver}, not as {DRIVER[suffix]}")
+            out.append(_vector_layer(pyogrio.read_dataframe(source, layer=layer), layer, driver))
     except _PYOGRIO_ERRORS as e:
         raise UnreadableFile(f"could not be read: {e}") from e
+    if not any(layer.rows for layer in out):
+        raise UnreadableFile("the file holds no rows")
+    return tuple(out)
 
 
-def _read_table(source, name: str) -> tuple[Layer, ...]:
+def _read_table(data: bytes, name: str) -> tuple[Layer, ...]:
+    """A table from the bytes of a CSV. The separator is the one of ``SEPARATORS`` that the
+    first line holds most often."""
+    first_line = data[:FIRST_BYTES].split(b"\n", 1)[0].decode("utf-8", errors="replace")
+    separator = max(SEPARATORS, key=first_line.count)
     try:
-        table = pd.read_csv(source, low_memory=False)
+        table = pd.read_csv(io.BytesIO(data), sep=separator, low_memory=False)
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as e:
         raise UnreadableFile(f"could not be read as a table: {e}") from e
     return (_table_layer(table, name, "CSV"),)
@@ -278,6 +347,12 @@ def _raster(first_bytes: bytes, name: str) -> tuple[Layer, ...]:
         raise UnreadableFile(f"{name} is named as a TIFF image and does not start like one")
     rule = "a TIFF image, by its first bytes"
     return (Layer(name, "GTiff", None, 0, None, {}, (), "raster", rule, {}),)
+
+
+def _is_mac_extra(member: str) -> bool:
+    """What Finder adds to a zip beside the real files: a "._" twin of each, under __MACOSX."""
+    path = PurePosixPath(member)
+    return "__MACOSX" in path.parts or path.name.startswith("._")
 
 
 def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
@@ -295,6 +370,8 @@ def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
                 or ".." in PurePosixPath(m.filename).parts
             ):
                 raise UnreadableFile(f"the zip holds a member with an unsafe name: {m.filename!r}")
+        members = [m for m in members if not _is_mac_extra(m.filename)]
+        for m in members:
             parsed = PurePosixPath(m.filename).suffix.lower() in VECTOR | TABLE | SHAPEFILE_PARTS
             if parsed and m.file_size > max_member_bytes:
                 raise UnreadableFile(
@@ -304,15 +381,21 @@ def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
         suffixes = sorted({PurePosixPath(m.filename).suffix.lower() for m in members})
         layers: list[Layer] = []
         for m in members:
+            name = PurePosixPath(m.filename).name
             suffix = PurePosixPath(m.filename).suffix.lower()
+            if suffix not in VECTOR | TABLE | RASTER:
+                continue
+            try:  # only the unpacking is guarded here; what the bytes hold is judged below
+                with archive.open(m) as handle:
+                    data = handle.read() if suffix in TABLE else handle.read(FIRST_BYTES)
+            except ZIP_MEMBER_ERRORS as e:
+                raise UnreadableFile(f"{name} could not be read from the zip: {e}") from e
             if suffix in VECTOR:
-                layers += _read_vector(f"/vsizip/{path}/{m.filename}")
+                layers += _read_vector(f"/vsizip/{path}/{m.filename}", name, data)
             elif suffix in TABLE:
-                with archive.open(m) as handle:
-                    layers += _read_table(handle, PurePosixPath(m.filename).name)
-            elif suffix in RASTER:
-                with archive.open(m) as handle:
-                    layers += _raster(handle.read(4), PurePosixPath(m.filename).name)
+                layers += _read_table(data, name)
+            else:
+                layers += _raster(data, name)
         if not layers:
             raise UnreadableFile(
                 f"the zip holds nothing this reader can read ({', '.join(suffixes) or 'no files'})"
@@ -326,9 +409,11 @@ def read_file(path: Path, *, max_member_bytes: int = hdx.MAX_BYTES) -> tuple[Lay
     if suffix == ".zip":
         return _read_zip(path, max_member_bytes)
     if suffix in VECTOR:
-        return _read_vector(str(path))
+        with open(path, "rb") as handle:
+            head = handle.read(FIRST_BYTES)
+        return _read_vector(str(path), path.name, head)
     if suffix in TABLE:
-        return _read_table(path, path.name)
+        return _read_table(path.read_bytes(), path.name)
     if suffix in RASTER:
         with open(path, "rb") as handle:
             return _raster(handle.read(4), path.name)

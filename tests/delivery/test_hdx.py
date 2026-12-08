@@ -171,3 +171,70 @@ def test_lookup_asks_hdx_for_the_dataset_record_and_reads_the_file_from_it():
     f = hdx.lookup("some-dataset", RID, fetch_json=fetch)
     assert asked == [f"{hdx.HDX}/api/3/action/package_show?id=some-dataset"]
     assert (f.dataset_id, f.resource_id) == (DID, RID)
+
+
+# --- from the review of the whole branch -------------------------------------------------------
+
+
+def test_a_link_that_cannot_even_be_parsed_is_refused_not_crashed():
+    with pytest.raises(hdx.HdxError, match="not a link to a file on HDX"):
+        hdx.parse_link("https://[x")
+
+
+def test_a_stated_size_over_the_cap_is_refused_before_anything_is_downloaded(tmp_path):
+    def never(url, prefix):
+        raise AssertionError("the download was started")
+
+    f = hdx.file_from_record(record(), RID)  # HDX states 11 bytes
+    with pytest.raises(hdx.HdxError, match="larger than the 5 bytes"):
+        hdx.download(f, tmp_path, open_stream=never, max_bytes=5)
+
+
+def test_ids_and_names_from_hdx_are_checked_before_they_are_used_as_folder_names():
+    odd_sibling = record()
+    odd_sibling["resources"][1]["id"] = "../../escaped"
+    with pytest.raises(hdx.HdxError, match="is not an id"):
+        hdx.file_from_record(odd_sibling, RID)
+    with pytest.raises(hdx.HdxError, match="is not an id"):
+        hdx.file_from_record({**record(), "id": "../up"}, RID)
+    dots = f"{hdx.HDX}/dataset/{DID}/resource/{RID}/download/.."
+    with pytest.raises(hdx.HdxError, match="outside HDX's download path"):
+        hdx.file_from_record(record(url=dots), RID)
+
+
+def test_the_real_download_follows_a_redirect_into_the_allowed_folder_and_no_other():
+    """The redirect pin, driven through the real opener against a server on this machine."""
+    import http.server
+    import threading
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            here = f"http://127.0.0.1:{self.server.server_address[1]}"
+            moves = {"/good": f"{here}/store/{RID}/file", "/bad": f"{here}/elsewhere/file"}
+            if self.path in moves:
+                self.send_response(302)
+                self.send_header("Location", moves[self.path])
+                self.end_headers()
+                return
+            body = b"hello world" if self.path == f"/store/{RID}/file" else b"NOT FOR THE READER"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        here = f"http://127.0.0.1:{server.server_address[1]}"
+        allowed = f"{here}/store/{RID}/"
+        assert b"".join(hdx._open_stream(f"{here}/good", allowed)) == b"hello world"
+        with pytest.raises(hdx.HdxError, match="refused a redirect"):
+            b"".join(hdx._open_stream(f"{here}/bad", allowed))
+        with pytest.raises(hdx.HdxError, match="refused a redirect"):
+            hdx._fetch_json(f"{here}/bad")  # the record request follows redirects only within HDX
+    finally:
+        server.shutdown()
+        server.server_close()

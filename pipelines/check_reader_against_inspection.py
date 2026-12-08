@@ -65,14 +65,15 @@ def _fetch_json(url: str) -> dict:
         return json.load(response)
 
 
-def changed_on_hdx(files: list[tuple[str, str]], records: Path) -> list[str]:
+def changed_on_hdx(files: list[tuple[str, str]], records: Path, fetch_json=None) -> list[str]:
     """One line per file whose size or last-modified time on HDX differs from the stored record."""
     out = []
     current: dict[str, dict] = {}
     for number, (dataset, file_id) in enumerate(files, 1):
         stored = json.loads((records / f"{dataset}.json").read_text())["result"]["resources"]
         if dataset not in current:
-            answer = _fetch_json(f"{hdx.HDX}/api/3/action/package_show?id={dataset}")
+            fetch = fetch_json or _fetch_json
+            answer = fetch(f"{hdx.HDX}/api/3/action/package_show?id={dataset}")
             current[dataset] = {r["id"]: r for r in answer["result"]["resources"]}
         then = next(r for r in stored if r["id"] == file_id)
         now = current[dataset].get(file_id)

@@ -89,12 +89,13 @@ class Make:
         ).to_file(path)
         return path
 
-    def lonlat_csv(self, name, n=30) -> Path:
+    def lonlat_csv(self, name, n=30, blank=0) -> Path:
+        """n rows with a longitude and a latitude; the first `blank` rows have neither."""
         path = self.path(name)
         pd.DataFrame(
             {
-                "longitude": [-66.93 + 0.001 * i for i in range(n)],
-                "latitude": [10.49 + 0.001 * i for i in range(n)],
+                "longitude": [None if i < blank else -66.93 + 0.001 * i for i in range(n)],
+                "latitude": [None if i < blank else 10.49 + 0.001 * i for i in range(n)],
                 "damaged": [i % 2 for i in range(n)],
             }
         ).to_csv(path, index=False)
@@ -130,6 +131,79 @@ class Make:
         path = self.path(name)
         with zipfile.ZipFile(path, "w") as z:
             z.writestr(member, data)
+        return path
+
+    def decoy_csv(self, name="elsewhere/decoy.csv") -> Path:
+        """A file that is NOT the delivery: a pointer file would make the reader open it."""
+        path = self.path(name)
+        path.write_text("secret,longitude,latitude\nDECOY,-66.9,10.5\n")
+        return path
+
+    def pointer(self, name, target: Path) -> Path:
+        """A file named like a delivery whose content tells GDAL to read another file."""
+        path = self.path(name)
+        path.write_text(
+            f'<OGRVRTDataSource><OGRVRTLayer name="{target.stem}">'
+            f"<SrcDataSource>{target}</SrcDataSource></OGRVRTLayer></OGRVRTDataSource>"
+        )
+        return path
+
+    def lines(self, name, n=30) -> Path:
+        from shapely.geometry import LineString
+
+        shapes = [LineString([(X0 + 30 * i, Y0), (X0 + 30 * i + 20, Y0 + 20)]) for i in range(n)]
+        path = self.path(name)
+        gpd.GeoDataFrame({"row": list(range(n))}, geometry=shapes, crs=UTM).to_file(path)
+        return path
+
+    def points_in_metres_labelled_degrees(self, name, n=30) -> Path:
+        shapes = [Point(X0 + 30 * i, Y0) for i in range(n)]
+        path = self.path(name)
+        gpd.GeoDataFrame({"row": list(range(n))}, geometry=shapes, crs="EPSG:4326").to_file(path)
+        return path
+
+    def two_layers_one_empty(self, name) -> Path:
+        path = self.buildings(name, n=40)
+        empty = gpd.GeoDataFrame({"row": []}, geometry=[], crs=UTM)
+        empty.to_file(path, layer="nothing_yet", geometry_type="Polygon", mode="a")
+        return path
+
+    def mac_zip(self, name) -> Path:
+        """A shapefile zipped the way Finder does it: every part has a "._" twin under __MACOSX."""
+        plain = self.shapefile_zip(f"_plain_{name}")
+        path = self.path(name)
+        with zipfile.ZipFile(plain) as src, zipfile.ZipFile(path, "w") as z:
+            for member in src.namelist():
+                z.writestr(member, src.read(member))
+                z.writestr(f"__MACOSX/._{member}", b"\x00\x05\x16\x07Mac OS X        ")
+            z.writestr("._buildings.shp", b"\x00\x05\x16\x07Mac OS X        ")
+        return path
+
+    def semicolon_csv(self, name, n=30) -> Path:
+        path = self.path(name)
+        rows = [f"{-66.93 + 0.001 * i};{10.49 + 0.001 * i};{i % 2}" for i in range(n)]
+        path.write_text("longitude;latitude;damaged\n" + "\n".join(rows) + "\n")
+        return path
+
+    def csv_zip(self, name, damage="none") -> Path:
+        """A zip holding one CSV, stored unpacked, then damaged in the way named: "encrypted"
+        (the flag that says a password is needed), "deflate64" (a compression method Python
+        cannot read) or "crc" (a changed byte, so the checksum of the member fails)."""
+        path = self.path(name)
+        body = b"longitude,latitude,damaged\n" + b"-66.9,10.5,1\n" * 20
+        with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+            z.writestr("points.csv", body)
+        raw = bytearray(path.read_bytes())
+        local, central = raw.find(b"PK\x03\x04"), raw.find(b"PK\x01\x02")
+        if damage == "encrypted":
+            raw[local + 6] |= 1
+            raw[central + 8] |= 1
+        elif damage == "deflate64":
+            raw[local + 8], raw[central + 10] = 9, 9
+        elif damage == "crc":
+            start = raw.find(body)
+            raw[start + 40] ^= 0xFF
+        path.write_bytes(bytes(raw))
         return path
 
 

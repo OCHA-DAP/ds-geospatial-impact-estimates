@@ -18,13 +18,8 @@ def threshold(column, value, when="at_least"):
 
 def test_the_specification_has_exactly_its_keys_and_copies_the_checksums():
     s = specification.build(READING, ANSWERS)
-    assert set(s) == {"version", "event", "file", "kind", "damage", "analysed", "replaces"}
-    assert (s["version"], s["event"], s["kind"], s["replaces"]) == (
-        1,
-        "open-a",
-        "building_polygons",
-        None,
-    )
+    assert set(s) == {"version", "event", "file", "kind", "damage", "analysed", "relation"}
+    assert (s["version"], s["event"], s["kind"]) == (1, "open-a", "building_polygons")
     assert s["file"] == {
         "hdx_dataset": DID,
         "hdx_resource": RID,
@@ -89,7 +84,6 @@ def test_the_specification_has_exactly_its_keys_and_copies_the_checksums():
             {"damage": {"mode": "every_row"}, "analysed": {"mode": "rows"}},
             "cannot also be the analysed set",
         ),
-        ({"replaces": 7}, "replaces must be"),
     ],
 )
 def test_an_answer_that_does_not_fit_the_reading_is_refused_and_says_why(change, message):
@@ -146,3 +140,53 @@ def test_building_a_specification_changes_neither_the_reading_nor_the_answers():
     reading, answers = copy.deepcopy(READING), copy.deepcopy(ANSWERS)
     specification.build(reading, answers)["damage"]["damaged"].append("tampered")
     assert (reading, answers) == (READING, ANSWERS)
+
+
+# --- from the review of the whole branch, and from the versions design -----------------------
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"damage": threshold("score", 50)}, "outside the range of score"),
+        ({"damage": threshold("score", -3)}, "outside the range of score"),
+        (
+            {"damage": values(damaged="10", not_damaged=[], not_assessed=["unknown"])},
+            "must be a list",
+        ),
+        ({"damage": "damaged"}, "damage must be"),
+        ({"analysed": "rows"}, "analysed must be"),
+        (
+            {
+                "damage": values(damaged=["1", "0"], not_damaged=[], not_assessed=["unknown"]),
+                "analysed": {"mode": "rows"},
+            },
+            "cannot also be the analysed set",
+        ),
+        ({"damage": {**values(), "column": "blank"}}, "every value of blank is missing"),
+        ({"relation": {"how": "merges"}}, "relation must say"),
+        ({"relation": {"how": "updates"}}, "needs the line"),
+        ({"relation": {"how": "starts", "line": "2026-12-03/a_b_c.json"}}, "starts a line"),
+        ({"relation": None}, "relation must say"),
+    ],
+)
+def test_more_answers_that_cannot_be_right_are_refused(change, message):
+    with pytest.raises(specification.SpecificationError, match=message):
+        specification.build(READING, {**ANSWERS, **change})
+
+
+def test_values_given_as_numbers_are_matched_the_way_the_reading_writes_them():
+    answers = {
+        **ANSWERS,
+        "damage": values(damaged=[1.0], not_damaged=[0], not_assessed=["unknown"]),
+    }
+    s = specification.build(READING, answers)
+    assert (s["damage"]["damaged"], s["damage"]["not_damaged"]) == (["1"], ["0"])
+
+
+def test_the_relation_to_earlier_deliveries_is_carried_as_the_provider_stated_it():
+    assert specification.build(READING, ANSWERS)["relation"] == {"how": "starts"}
+    line = "2026-12-03/some_org_some_event_2026-12-03T10-00-00-000Z.json"
+    for how in ("updates", "replaces"):
+        s = specification.build(READING, {**ANSWERS, "relation": {"how": how, "line": line}})
+        assert s["relation"] == {"how": how, "line": line}

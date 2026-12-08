@@ -53,6 +53,7 @@ READING = {
             "columns": [
                 _column("damaged", "str", 3, values={"0": 30, "1": 28, "unknown": 2}),
                 _column("score", "float64", 60, range=[0.0, 1.0]),
+                _column("blank", "float64", 0, values={}),
             ],
         }
     ],
@@ -98,5 +99,5 @@ ANSWERS = {
         "not_assessed": ["unknown"],
     },
     "analysed": {"mode": "area_file", "hdx_resource": AREA_ID},
-    "replaces": None,
+    "relation": {"how": "starts"},
 }

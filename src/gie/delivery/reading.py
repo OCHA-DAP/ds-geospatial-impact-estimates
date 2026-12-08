@@ -50,19 +50,18 @@ _KIND_WORDS = {
 def _plain(reading: dict) -> dict:
     """The reading with plain JSON types only (lists, not tuples), exactly as it will be stored.
     A value that JSON cannot hold raises here, where it was made."""
-    return json.loads(json.dumps(reading))
+    return json.loads(json.dumps(reading, allow_nan=False))
 
 
 def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, download) -> dict:
     """Look beside the product for the file that holds the analysed area."""
-    named = [
-        s
-        for s in product.siblings
-        if s.is_upload
-        and proposals.is_area_name(s.name)
-        and PurePosixPath(s.name).suffix.lower() in facts.VECTOR
-    ]
+    by_name = [s for s in product.siblings if s.is_upload and proposals.is_area_name(s.name)]
+    named = [s for s in by_name if PurePosixPath(s.name).suffix.lower() in facts.VECTOR]
     candidates, skipped = [], []
+    for sibling in by_name:  # "did not look" must never read as "found none"
+        if sibling not in named:
+            suffix = PurePosixPath(sibling.name).suffix.lower() or "file without an extension"
+            skipped.append({"name": sibling.name, "reason": f"not tried: a {suffix} file"})
     for sibling in named[:AREA_FILES_TRIED]:
         try:
             file = lookup(product.dataset_id, sibling.resource_id)
@@ -143,6 +142,16 @@ def read(
         "format": product.format,
     }
     reading["hdx"] = dict(product.record)
+    reading["hdx"]["other_files"] = [
+        {
+            "hdx_resource": s.resource_id,
+            "name": s.name,
+            "format": s.format,
+            "bytes": s.bytes,
+            "stored_by_hdx": s.is_upload,
+        }
+        for s in product.siblings
+    ]
 
     with tempfile.TemporaryDirectory(prefix="delivery-") as tmp:
         folder = Path(tmp)
@@ -177,7 +186,16 @@ def read(
 
 def _found(reading: dict) -> str:
     layer = reading["layers"][0]
-    what = f"{layer['driver']}, {layer['rows']:,} {_KIND_WORDS[layer['kind']]}"
+    words = _KIND_WORDS[layer["kind"]]
+    without = int(layer["shapes"].get("missing", 0)) + int(layer["shapes"].get("empty", 0))
+    invalid = int(layer["shapes"].get("invalid", 0))
+    if without or invalid:  # the count of rows is not the count of things that can be placed
+        parts = [f"{layer['rows'] - without - invalid:,} {words}"]
+        parts += [f"{without:,} without a shape"] if without else []
+        parts += [f"{invalid:,} with an invalid shape"] if invalid else []
+        what = f"{layer['driver']}, {layer['rows']:,} rows: {', '.join(parts)}"
+    else:
+        what = f"{layer['driver']}, {layer['rows']:,} {words}"
     by = reading["hdx"].get("organisation")
     licence = reading["hdx"].get("licence")
     return (

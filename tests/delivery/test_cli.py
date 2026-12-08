@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -34,7 +35,8 @@ def test_read_starts_the_reading_in_a_separate_process_with_an_empty_environment
     monkeypatch.setattr(delivery.subprocess, "run", run)
     assert delivery.main(["read", LINK, "--out", str(tmp_path / "r.json")]) == 0
     assert calls["cmd"][:2] == [sys.executable, "-I"]
-    assert calls["env"] == {}
+    assert calls["env"] == delivery.child_environment()
+    assert set(calls["env"]) == {"GDAL_SKIP"}  # nothing of this shell goes in
     assert "--in-this-process" in calls["cmd"] and LINK in calls["cmd"]
     assert "Could not be read" in capsys.readouterr().out  # the parent prints what the child found
 
@@ -81,3 +83,33 @@ def test_specify_writes_the_specification_or_says_what_does_not_fit(delivery, tm
     answers_file.write_text(json.dumps({**ANSWERS, "event": "closed-a"}))
     assert delivery.main(args) == 1
     assert "not an event that takes deliveries" in capsys.readouterr().err
+
+
+def test_the_reading_process_has_only_the_drivers_it_needs_and_nothing_of_this_shell(
+    delivery, monkeypatch
+):
+    """What the process that opens a provider's file is started with, checked from inside it."""
+    from gie.delivery import facts
+
+    monkeypatch.setenv("A_KEY_OF_THIS_SHELL", "must not reach the reading process")
+    probe = (
+        "import json, os, sys; import gie.delivery.reading; import pyogrio; "
+        "print(json.dumps({'drivers': sorted(pyogrio.list_drivers()), 'env': sorted(os.environ), "
+        "'modules': [m for m in ('gie.config', 'dotenv') if m in sys.modules]}))"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", probe],
+        env=delivery.child_environment(),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert done.returncode == 0, done.stderr[-400:]
+    inside = json.loads(done.stdout.strip().splitlines()[-1])
+    # a file's content cannot choose a driver that is not there
+    assert set(inside["drivers"]) == set(facts.ALLOWED_DRIVERS)
+    # nothing of this shell is in it: not the key planted above, not the search path
+    assert "A_KEY_OF_THIS_SHELL" in os.environ
+    assert not {"A_KEY_OF_THIS_SHELL", "PATH", "HOME"} & set(inside["env"])
+    # importing the reader pulls in neither the pipeline's settings nor the .env loader
+    assert inside["modules"] == []

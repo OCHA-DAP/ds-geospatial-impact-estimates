@@ -16,7 +16,10 @@ reading, with a reason written for the provider. It holds no person's name or ad
                   | {mode: "every_row"}
       analysed    {mode: "area_file", hdx_dataset, hdx_resource, bytes, sha256}
                   | {mode: "rows"} | {mode: "not_stated"}
-      replaces    an earlier delivery's id, or null
+      relation    {how: "starts"} | {how: "updates" | "replaces", line: <the line's id>}
+                  how this delivery relates to the organisation's earlier ones for the event
+                  (docs/superpowers/specs/2026-12-08-delivery-versions-design.md). It is the
+                  provider's statement; the reviewer's decision is recorded with the review.
 
 ``missing`` is a fixed rule, written down so that nothing has to guess: a row with no value in
 the damage column is not assessed. It is never damaged and never in the analysed set.
@@ -26,12 +29,15 @@ from __future__ import annotations
 
 import math
 
+from gie.delivery.text import value_text
+
 SPEC_VERSION = 1
 READING_VERSION = 1  # the version of the reading this code builds from
 MARKS = ("damaged", "not_damaged", "not_assessed")
 DAMAGE_MODES = ("values", "threshold", "every_row")
 ANALYSED_MODES = ("area_file", "rows", "not_stated")
 DIRECTIONS = ("at_least", "at_most")
+RELATIONS = ("starts", "updates", "replaces")
 
 
 class SpecificationError(ValueError):
@@ -45,19 +51,28 @@ def _column(reading: dict, name: object) -> dict:
     raise SpecificationError(f"the file has no column named {name}")
 
 
-def _damage(reading: dict, answer: dict) -> dict:
+def _damage(reading: dict, answer: object) -> dict:
+    if not isinstance(answer, dict):
+        raise SpecificationError(f"damage must be given as a set of fields, not as {answer!r}")
     mode = answer.get("mode")
     if mode == "every_row":
         return {"mode": "every_row"}
     if mode == "values":
         column = _column(reading, answer.get("column"))
         listed = column["values"]
+        if listed == {}:
+            raise SpecificationError(f"every value of {column['name']} is missing")
         if not listed:
             raise SpecificationError(
                 f"{column['name']} does not list its values: it holds too many different ones to "
                 "mark each. Choose a threshold instead"
             )
-        marks = {mark: [str(v) for v in answer.get(mark) or []] for mark in MARKS}
+        marks = {}
+        for mark in MARKS:
+            chosen = answer.get(mark, [])
+            if not isinstance(chosen, list):
+                raise SpecificationError(f"{mark} must be a list of values, not {chosen!r}")
+            marks[mark] = [value_text(v) for v in chosen]  # written as the reading writes them
         marked: dict[str, str] = {}
         for mark, chosen in marks.items():
             for value in chosen:
@@ -83,6 +98,12 @@ def _damage(reading: dict, answer: dict) -> dict:
         is_number = isinstance(value, int | float) and not isinstance(value, bool)
         if not is_number or math.isnan(value) or math.isinf(value):
             raise SpecificationError(f"the threshold must be a number, not {value!r}")
+        low, high = column["range"]
+        if not low <= value <= high:
+            raise SpecificationError(
+                f"the threshold {value:g} is outside the range of {column['name']} "
+                f"({low:g} to {high:g}): every row, or none, would count as damaged"
+            )
         when = answer.get("damaged_when")
         if when not in DIRECTIONS:
             raise SpecificationError(f"damaged_when must be one of {', '.join(DIRECTIONS)}")
@@ -96,15 +117,21 @@ def _damage(reading: dict, answer: dict) -> dict:
     raise SpecificationError(f"damage mode must be one of {', '.join(DAMAGE_MODES)}")
 
 
-def _analysed(reading: dict, answer: dict, damage: dict) -> dict:
+def _analysed(reading: dict, answer: object, damage: dict) -> dict:
+    if not isinstance(answer, dict):
+        raise SpecificationError(f"analysed must be given as a set of fields, not as {answer!r}")
     mode = answer.get("mode")
     if mode == "not_stated":
         return {"mode": "not_stated"}
     if mode == "rows":
-        if damage["mode"] == "every_row":
+        # the rows are the analysed set only if some of them are buildings found NOT damaged
+        if damage["mode"] == "every_row" or (
+            damage["mode"] == "values" and not damage["not_damaged"]
+        ):
             raise SpecificationError(
-                "when every row is a damaged building, the rows cannot also be the analysed set: "
-                "every analysed building would be damaged. Choose an area file, or not stated"
+                "when no row is a building found not damaged, the rows cannot also be the "
+                "analysed set: every analysed building would be damaged. Choose an area file, or "
+                "not stated"
             )
         return {"mode": "rows"}
     if mode == "area_file":
@@ -119,6 +146,22 @@ def _analysed(reading: dict, answer: dict, damage: dict) -> dict:
                 }
         raise SpecificationError("that file is not one of the area files found beside this file")
     raise SpecificationError(f"analysed mode must be one of {', '.join(ANALYSED_MODES)}")
+
+
+def _relation(answer: object) -> dict:
+    how = answer.get("how") if isinstance(answer, dict) else None
+    if how not in RELATIONS:
+        raise SpecificationError(
+            f"relation must say how this delivery relates to earlier ones: {', '.join(RELATIONS)}"
+        )
+    line = answer.get("line")
+    if how == "starts":
+        if line is not None:
+            raise SpecificationError("a delivery that starts a line cannot name another line")
+        return {"how": "starts"}
+    if not (isinstance(line, str) and line):
+        raise SpecificationError(f"a delivery that {how} a line needs the line it {how}")
+    return {"how": how, "line": line}
 
 
 def build(reading: dict, answers: dict) -> dict:
@@ -136,11 +179,9 @@ def build(reading: dict, answers: dict) -> dict:
     event = answers.get("event")
     if event not in [choice["id"] for choice in reading["proposals"]["event"]["choices"]]:
         raise SpecificationError(f"{event} is not an event that takes deliveries")
-    damage = _damage(reading, answers.get("damage") or {})
-    analysed = _analysed(reading, answers.get("analysed") or {}, damage)
-    replaces = answers.get("replaces")
-    if replaces is not None and not (isinstance(replaces, str) and replaces):
-        raise SpecificationError("replaces must be an earlier delivery's id, or nothing")
+    damage = _damage(reading, answers.get("damage"))
+    analysed = _analysed(reading, answers.get("analysed"), damage)
+    relation = _relation(answers.get("relation"))
     layer = reading["layers"][0]
     return {
         "version": SPEC_VERSION,
@@ -155,7 +196,7 @@ def build(reading: dict, answers: dict) -> dict:
         "kind": layer["kind"],
         "damage": damage,
         "analysed": analysed,
-        "replaces": replaces,
+        "relation": relation,
     }
 
 
