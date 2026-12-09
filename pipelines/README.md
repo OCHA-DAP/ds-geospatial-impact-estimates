@@ -18,13 +18,15 @@ Adapters land here as they are built (`microsoft.py`, `copernicus_ems.py`, …).
 
 ## Deliveries from the provider site, with no adapter
 
-`delivery.py` is the start of the route that replaces an adapter per source for new events
-(design: `docs/superpowers/specs/2026-12-08-automatic-processing-design.md`). It runs by hand
-and touches no storage:
+`delivery.py` is the route that replaces an adapter per source for new events (design:
+`docs/superpowers/specs/2026-12-08-automatic-processing-design.md`). It runs by hand:
 
 ```
 uv run python pipelines/delivery.py read LINK --out reading.json
 uv run python pipelines/delivery.py specify --reading reading.json --answers answers.json
+uv run python pipelines/delivery.py normalise --spec spec.json --file FILE [--area AREA] --out DIR
+uv run --group etl python pipelines/delivery.py process --spec spec.json --file FILE [--area AREA] \
+    --source NAME --out DIR
 ```
 
 - `read` takes the link to one file on HDX and writes a **reading**: what the file holds, what
@@ -32,5 +34,12 @@ uv run python pipelines/delivery.py specify --reading reading.json --answers ans
   was refused. It opens the file in a separate process with an empty environment.
 - `specify` takes a reading and a provider's answers and writes the **specification** that the
   processing step will use. An answer that does not fit the reading is refused with the reason.
+- `normalise` marks each row of the file damaged, not damaged or not assessed, by the
+  specification, in the same separate process. It touches no storage.
+- `process` is the whole **generic step**: it normalises, then places the rows on the event's
+  reference buildings (read from development storage, never written) and writes the buildings
+  it matched, the facts per H3 cell and admin unit in gold's shape, and a summary to `DIR`.
+  Exit 0 with those files, 1 with the reason the delivery could not be used, 2 for an error.
 
-The code is `src/gie/delivery/`; its tests are `uv run pytest tests/delivery -q`.
+`read`, `specify` and `normalise` touch no storage; `process` only reads it. The code is
+`src/gie/delivery/`; its tests are `uv run pytest tests/delivery -q`.
