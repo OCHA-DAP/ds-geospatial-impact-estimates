@@ -39,6 +39,9 @@ class Event:
     bbox: list[float]  # [west, south, east, north]
     status: str
     external_ids: dict[str, str] = field(default_factory=dict)
+    # The Overture release the event's reference buildings come from. A region added later has
+    # to come from the same release, so that building ids agree across the event.
+    overture_release: str | None = None
 
 
 def load_events(path: Path | str = REGISTRY_PATH) -> dict[str, Event]:
@@ -71,6 +74,12 @@ def load_events(path: Path | str = REGISTRY_PATH) -> dict[str, Event]:
         if not (isinstance(item["countries"], list) and item["countries"]):
             raise EventRegistryError(f"{where}: countries must be a non-empty list")
         ext = item.get("external_ids") or {}
+        release = item.get("overture_release")
+        if release is not None and not isinstance(release, str):
+            raise EventRegistryError(
+                f"{where}: overture_release must be written as text in quotes, such as "
+                f'"2026-06-17.0", not {release!r}'
+            )
         out[eid] = Event(
             event_id=eid,
             name=item["name"],
@@ -80,6 +89,7 @@ def load_events(path: Path | str = REGISTRY_PATH) -> dict[str, Event]:
             bbox=[float(v) for v in bbox],
             status=item["status"],
             external_ids={str(k): str(v) for k, v in ext.items()},
+            overture_release=release,
         )
     return out
 
