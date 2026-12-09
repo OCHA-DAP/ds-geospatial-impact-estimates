@@ -70,7 +70,8 @@ ALLOWLIST = {
     # per-country SVG + PDF slides, read by the page straight from blob so the site
     # itself stays small. pipeline/sync_enso_slides.py writes the folder: one
     # <version>/ per upload (slides + _bundle.json of names, sizes, hashes) and
-    # current.json; nothing else is kept there. Same account, existing grant.
+    # current.json. Until the site switches over it also holds the older flat
+    # copy of the same slides. All of it is public. Same account, existing grant.
     "seas5-skill": {
         "account": "imb0chd0dev",
         "container": "projects",
