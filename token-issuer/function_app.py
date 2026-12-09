@@ -66,6 +66,16 @@ ALLOWLIST = {
         "project_prefix": "flood_labels",
         "dirs": {"platinum": "platinum"},
     },
+    # SEAS5 ENSO slides (GitHub Pages, ds-seas5-skill /enso/): the per-country
+    # SVG + PDF slides and countries.json, ~730 MB, read by the page straight from
+    # blob so the site itself stays small. Public slides; the folder holds nothing
+    # else (pipeline/sync_enso_slides.py writes it). Same account, existing grant.
+    "seas5-skill": {
+        "account": "imb0chd0dev",
+        "container": "projects",
+        "project_prefix": "ds-seas5-skill",
+        "dirs": {"enso-slides": "processed/enso_slides"},
+    },
 }
 
 _SAS_HOURS = 24
