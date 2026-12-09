@@ -1,6 +1,8 @@
 """What is in a file: its layers, its columns, and what kind of file it is. Every file is a
 small one made by the builders in conftest.py."""
 
+import json
+
 import pandas as pd
 import pytest
 
@@ -318,6 +320,7 @@ def test_a_file_named_parquet_that_is_not_parquet_is_refused_before_anything_par
 
     for module, name in (
         (facts.pyogrio, "list_layers"),
+        (pyarrow.parquet, "ParquetFile"),
         (pyarrow.parquet, "read_schema"),
         (pyarrow.parquet, "read_table"),
         (geopandas, "read_parquet"),
@@ -374,17 +377,291 @@ def test_a_geoparquet_with_no_rows_is_refused_like_any_empty_file(make):
 
 
 @pytest.mark.parametrize("damage", ["zeroed inside", "nothing but its markers"])
-def test_a_parquet_file_damaged_inside_is_a_refusal_not_a_crash(make, damage):
+def test_a_parquet_file_damaged_inside_is_refused_with_a_plain_reason(make, damage):
     whole = make.geoparquet("_whole.parquet", make.buildings("_b.gpkg")).read_bytes()
     path = make.path("b.parquet")
-    if damage == "zeroed inside":  # pyarrow raises OSError: the footer cannot be decoded
+    if damage == "zeroed inside":  # pyarrow raises an OSError with no errno: undecodable footer
         path.write_bytes(whole[:4] + b"\x00" * (len(whole) - 8) + whole[-4:])
-    else:  # pyarrow raises ArrowInvalid, a ValueError
+    else:  # pyarrow raises ArrowInvalid
         path.write_bytes(b"PAR1PAR1")
-    with pytest.raises(facts.UnreadableFile, match="could not be read: "):
+    with pytest.raises(facts.UnreadableFile) as refused:
         facts.read_file(path)
+    assert str(refused.value) == "could not be read: the Parquet file is damaged or incomplete"
 
 
 def test_shapes_stored_as_bytes_in_plain_parquet_are_refused_with_the_reason(make):
     with pytest.raises(facts.UnreadableFile, match="column geometry holds shapes.*'geo' metadata"):
         facts.read_file(make.wkb_parquet("w.parquet"))
+
+
+# --- Parquet: what a provider's file must not be able to do -------------------------------------
+
+
+def test_a_disk_error_while_reading_parquet_is_raised_not_blamed_on_the_provider(make, monkeypatch):
+    import errno
+
+    import pyarrow.parquet
+
+    path = make.lonlat_parquet("pts.parquet")
+
+    def the_disk_fails(*args, **kwargs):
+        raise OSError(errno.EIO, "Input/output error")
+
+    monkeypatch.setattr(pyarrow.parquet, "ParquetFile", the_disk_fails)
+    monkeypatch.setattr(pyarrow.parquet, "read_schema", the_disk_fails)
+    with pytest.raises(OSError) as raised:
+        facts.read_file(path)
+    assert raised.value.errno == errno.EIO
+
+
+@pytest.mark.parametrize(
+    "error, outcome",
+    [
+        ("ArrowNotImplementedError", "it uses a Parquet feature this reader does not have"),
+        ("ArrowTypeError", "the Parquet file is damaged or incomplete"),
+        ("ArrowMemoryError", MemoryError),
+    ],
+)
+def test_what_pyarrow_raises_is_a_refusal_only_when_it_is_about_the_file(
+    make, monkeypatch, error, outcome
+):
+    import pyarrow as pa
+    import pyarrow.parquet
+
+    path = make.lonlat_parquet("pts.parquet")
+
+    def pyarrow_says(*args, **kwargs):
+        raise getattr(pa, error)("what pyarrow says, with its own internals")
+
+    monkeypatch.setattr(pyarrow.parquet, "ParquetFile", pyarrow_says)
+    if isinstance(outcome, str):
+        with pytest.raises(facts.UnreadableFile) as refused:
+            facts.read_file(path)
+        assert outcome in str(refused.value) and "internals" not in str(refused.value)
+    else:  # this machine ran out of memory: not the provider's doing
+        with pytest.raises(outcome):
+            facts.read_file(path)
+
+
+def test_two_columns_of_one_name_are_refused_with_a_plain_reason(make):
+    path = make.parquet("dup.parquet", [("damaged", [0, 1] * 15), ("damaged", [1, 0] * 15)])
+    with pytest.raises(facts.UnreadableFile) as refused:
+        facts.read_file(path)
+    assert str(refused.value) == "more than one column is named damaged"
+
+
+def _pandas_metadata(case: str) -> str:
+    """The "pandas" metadata pandas writes for `parquet`'s two columns, damaged as named."""
+    if case == "empty":
+        return "{}"
+    columns = [
+        {"name": n, "field_name": n, "pandas_type": "float64", "numpy_type": "float64"}
+        for n in ("longitude", "latitude")
+    ]
+    metadata = {"index_columns": [], "column_indexes": [], "columns": columns}
+    if case == "bad numpy_type":
+        columns[0]["numpy_type"] = "garbage"
+    else:  # a bad RangeIndex
+        metadata["index_columns"] = [{"kind": "range", "name": None, "start": "a", "stop": 1}]
+    return json.dumps(metadata)
+
+
+@pytest.mark.parametrize("case", ["bad numpy_type", "bad RangeIndex", "empty"])
+def test_pandas_metadata_in_a_parquet_file_is_never_applied(make, case):
+    lay = one(make.parquet("p.parquet", metadata={"pandas": _pandas_metadata(case)}))
+    assert (lay.kind, lay.geometry) == ("points", {"Point": 30})
+
+
+@pytest.mark.parametrize("stored", [b'{"subtype": "int64", "closed": "bogus"}', b"{}"])
+def test_a_pandas_interval_column_with_bad_metadata_reads_as_its_stored_values(make, stored):
+    import contextlib
+
+    import pyarrow as pa
+    from pandas.core.arrays.arrow.extension_types import ArrowIntervalType
+
+    # pandas registers its interval type once anything imports its Arrow support: make sure it
+    # is registered here, as it would be in a process that had read Parquet with pandas before
+    with contextlib.suppress(pa.ArrowKeyError):  # registered already
+        pa.register_extension_type(ArrowIntervalType(pa.int64(), "left"))
+    storage = pa.struct([("left", pa.int64()), ("right", pa.int64())])
+    extension = {b"ARROW:extension:name": b"pandas.interval", b"ARROW:extension:metadata": stored}
+    values = pa.array([{"left": i, "right": i + 1} for i in range(30)], storage)
+    lay = one(make.parquet("iv.parquet", [(pa.field("span", storage, metadata=extension), values)]))
+    assert lay.kind == "points" and "span" in {c.name for c in lay.columns}
+
+
+def _points_geo(**changes) -> dict:
+    """GeoParquet metadata for `points_geoparquet`'s column, with these keys of its entry set."""
+    column = {"encoding": "WKB", "geometry_types": ["Point"], **changes}
+    return {"version": "1.1.0", "primary_column": "geometry", "columns": {"geometry": column}}
+
+
+DEEP = '{"a": ' * 5000 + "1" + "}" * 5000
+
+
+@pytest.mark.parametrize(
+    "geo, shapes, reason",
+    [
+        ("[1]", None, "its GeoParquet metadata is not a JSON object"),
+        (
+            json.dumps(_points_geo(crs={"members": [1]})),
+            None,
+            "the coordinate system the file states cannot be understood",
+        ),
+        (
+            json.dumps(_points_geo(crs="DEEP")).replace('"DEEP"', DEEP),
+            None,
+            "its GeoParquet metadata is nested too deeply",
+        ),
+        (
+            json.dumps(_points_geo(encoding="point")),
+            None,
+            "the shapes are stored in the encoding 'point', which this reader does not read yet",
+        ),
+        (json.dumps(_points_geo()), "integers", "said to hold shapes as WKB, but it holds int64"),
+        (json.dumps(_points_geo()), "not WKB", "said to hold shapes as WKB, and some are not WKB"),
+        (
+            json.dumps({**_points_geo(), "primary_column": "nowhere"}),
+            None,
+            "does not name a column of the file",
+        ),
+        (
+            json.dumps({**_points_geo(), "columns": {"geometry": 5}}),
+            None,
+            "does not describe the column geometry",
+        ),
+        (json.dumps(_points_geo(crs=None)), None, "the file states no coordinate system"),
+        ('{"primary_column": ', None, "its GeoParquet metadata is not valid JSON"),
+        (
+            json.dumps(_points_geo(crs="DEEP")).replace('"DEEP"', '{"a": ' * 100 + "1" + "}" * 100),
+            None,
+            "its GeoParquet metadata is nested too deeply",
+        ),
+        (
+            json.dumps({**_points_geo(), "padding": "x" * 2**20}),
+            None,
+            "its GeoParquet metadata is larger than 1,048,576 bytes",
+        ),
+        ("[" * 400_000 + "]" * 400_000, None, "its GeoParquet metadata is nested too deeply"),
+    ],
+    ids=[
+        "not an object",
+        "crs not understood",
+        "crs nested deeply",
+        "point encoding",
+        "WKB on integers",
+        "bytes that are not WKB",
+        "no such column",
+        "column not described",
+        "crs null",
+        "not JSON",
+        "crs nested 100 deep",
+        "metadata over 1 MiB",
+        "nested past what the JSON parser takes",
+    ],
+)
+def test_geoparquet_metadata_that_does_not_hold_together_is_refused_with_the_reason(
+    make, geo, shapes, reason
+):
+    import pyarrow as pa
+
+    if shapes == "integers":
+        shapes = pa.array(list(range(30)), pa.int64())
+    elif shapes == "not WKB":
+        shapes = pa.array([b"\x01\x02"] * 30, pa.binary())
+    with pytest.raises(facts.UnreadableFile, match=reason):
+        facts.read_file(make.points_geoparquet("g.parquet", geo, shapes))
+
+
+def test_geoparquet_with_no_crs_key_is_in_crs84_as_the_standard_says(make):
+    lay = one(make.points_geoparquet("g.parquet", _points_geo()))
+    assert (lay.kind, lay.crs) == ("points", "OGC:CRS84")
+
+
+@pytest.mark.parametrize("stored", ["large_binary", "binary_view"])
+def test_wkb_stored_as_any_of_arrows_binary_types_is_read(make, stored):
+    import pyarrow as pa
+    import shapely
+    from shapely.geometry import Point
+
+    points = [Point(-66.93 + 0.001 * i, 10.49) for i in range(30)]
+    shapes = pa.array(list(shapely.to_wkb(points)), getattr(pa, stored)())
+    lay = one(make.points_geoparquet("g.parquet", _points_geo(), shapes))
+    assert (lay.kind, lay.geometry) == ("points", {"Point": 30})
+
+
+def _bogus_time_zone(make):
+    import pyarrow as pa
+
+    seen = pa.array([1_700_000_000_000_000] * 30, pa.timestamp("us", tz="Bogus/Zone"))
+    return make.parquet("tz.parquet", [("seen", seen)])
+
+
+def test_an_unknown_time_zone_is_refused_when_this_machine_knows_the_time_zones(make, monkeypatch):
+    import zoneinfo
+
+    monkeypatch.setattr(zoneinfo, "available_timezones", lambda: {"UTC"})
+    with pytest.raises(facts.UnreadableFile, match="states a time zone that does not exist"):
+        facts.read_file(_bogus_time_zone(make))
+
+
+def test_an_unknown_time_zone_is_raised_when_this_machine_has_no_time_zone_database(
+    make, monkeypatch
+):
+    import zoneinfo
+
+    monkeypatch.setattr(zoneinfo, "available_timezones", set)
+    with pytest.raises(zoneinfo.ZoneInfoNotFoundError):
+        facts.read_file(_bogus_time_zone(make))
+
+
+NOT_ITS_TYPE = (
+    "could not be read: a column holds values that do not fit its type, such as text that is "
+    "not valid UTF-8 or a time of day past 24 hours"
+)
+OUT_OF_RANGE = (
+    "could not be read: a column holds a value that cannot be converted, such as a date after "
+    "the year 9999"
+)
+
+
+@pytest.mark.parametrize(
+    "case, reason",
+    [("text not UTF-8", NOT_ITS_TYPE), ("time past 24 h", NOT_ITS_TYPE), ("date", OUT_OF_RANGE)],
+)
+def test_values_that_do_not_fit_their_type_are_refused_with_a_plain_reason(make, case, reason):
+    import pyarrow as pa
+
+    if case == "text not UTF-8":
+        column = pa.array([b"\xff\xfe"] * 30, pa.binary()).view(pa.string())
+    elif case == "time past 24 h":
+        column = pa.array([10**12] * 30, pa.int64()).cast(pa.time64("us"))
+    else:  # a date some five million years ahead
+        column = pa.array([2**31 - 1] * 30, pa.int32()).cast(pa.date32())
+    with pytest.raises(facts.UnreadableFile) as refused:
+        facts.read_file(make.parquet("v.parquet", [("value", column)]))
+    assert str(refused.value) == reason
+
+
+def test_parquet_that_unpacks_past_the_budget_is_refused_alone_and_in_a_zip(make):
+    import pyarrow as pa
+
+    path = make.parquet("bomb.parquet", [("note", pa.array(["a" * 100_000] * 30))])
+    assert path.stat().st_size < 50_000  # small on disk, about 3 MB once decoded
+    zipped = make.zip_with_member("bomb.zip", "bomb.parquet", path.read_bytes())
+    for target in (path, zipped):
+        with pytest.raises(facts.UnreadableFile, match="unpacks to more than 1 MB of data"):
+            facts.read_file(target, max_decoded_bytes=2**20)
+
+
+@pytest.mark.parametrize("suffix", [".csv", ".parquet"])
+def test_values_longer_than_200_characters_are_not_listed(make, suffix):
+    frame = pd.DataFrame({"note": ["n" * 201] * 30, "short": ["s" * 200] * 30})
+    path = make.path(f"t{suffix}")
+    if suffix == ".csv":
+        frame.to_csv(path, index=False)
+    else:
+        frame.to_parquet(path, index=False)
+    col = {c.name: c for c in one(path).columns}
+    assert (col["note"].values, col["note"].distinct) == (None, 1)
+    assert col["short"].values == {"s" * 200: 30}

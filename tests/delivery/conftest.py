@@ -118,6 +118,42 @@ class Make:
         gpd.read_file(source).to_parquet(path)
         return path
 
+    def parquet(self, name, columns=(), metadata=None, n=30) -> Path:
+        """n rows with a longitude and a latitude, then `columns`: (name or pyarrow field,
+        values) pairs, so that two columns can share a name and a field can carry metadata of
+        its own. `metadata` sets the file's schema metadata, such as "pandas" or "geo"."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        pairs = [
+            ("longitude", [-66.93 + 0.001 * i for i in range(n)]),
+            ("latitude", [10.49 + 0.001 * i for i in range(n)]),
+            *columns,
+        ]
+        arrays = [v if isinstance(v, pa.Array) else pa.array(v) for _, v in pairs]
+        fields = [
+            k if isinstance(k, pa.Field) else pa.field(k, a.type)
+            for (k, _), a in zip(pairs, arrays, strict=True)
+        ]
+        table = pa.Table.from_arrays(arrays, schema=pa.schema(fields, metadata=metadata))
+        path = self.path(name)
+        pq.write_table(table, path)
+        return path
+
+    def points_geoparquet(self, name, geo, shapes=None) -> Path:
+        """`parquet`'s points, also as WKB in a column "geometry", with this "geo" metadata: a
+        dict, or text written as it is. `shapes` replaces the column's values."""
+        import json
+
+        import pyarrow as pa
+        import shapely
+
+        if shapes is None:
+            points = [Point(-66.93 + 0.001 * i, 10.49 + 0.001 * i) for i in range(30)]
+            shapes = pa.array(list(shapely.to_wkb(points)), pa.binary())
+        text = geo if isinstance(geo, str) else json.dumps(geo)
+        return self.parquet(name, [("geometry", shapes)], metadata={"geo": text})
+
     def wkb_parquet(self, name, n=30) -> Path:
         """Points stored as WKB bytes in a Parquet file with no "geo" metadata."""
         import pyarrow as pa

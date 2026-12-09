@@ -230,6 +230,22 @@ def test_a_geoparquet_delivery_is_read_and_proposed_like_the_same_geopackage(
     assert as_parquet["layers"] == as_gpkg["layers"]
 
 
+def test_a_bad_parquet_area_file_beside_a_good_product_is_skipped_with_its_reason(
+    make, fake_hdx, events
+):
+    link, lookup, download = fake_hdx(
+        {
+            "buildings.gpkg": make.buildings("buildings.gpkg"),
+            "aoi.parquet": make.points_geoparquet("aoi.parquet", "[1]"),
+        }
+    )
+    r = read(link, lookup, download, events)
+    assert r["refused"] is None and r["layers"][0]["kind"] == "building_polygons"
+    assert r["proposals"]["analysed"]["skipped"] == [
+        {"name": "aoi.parquet", "reason": "its GeoParquet metadata is not a JSON object"}
+    ]
+
+
 def test_a_geoparquet_area_file_beside_the_product_is_proposed(make, fake_hdx, events):
     link, lookup, download = fake_hdx(
         {
