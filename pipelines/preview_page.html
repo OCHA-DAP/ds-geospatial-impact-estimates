@@ -1,10 +1,13 @@
 <!doctype html>
 <!-- The preview of one placed delivery, written by `delivery.py preview` beside preview.pmtiles.
-     Serve the folder over HTTP (python -m http.server), since PMTiles are read by range requests.
-     The map library and the basemap are the viewer's (web/package.json, web/src/main.ts). -->
+     Serve the folder over HTTP (python -m http.server). The page fetches the whole tile file once
+     and reads it in memory, so it needs no server that answers range requests, which Python's
+     does not. The map library and the basemap are the viewer's (web/package.json,
+     web/src/main.ts). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preview: __TITLE__</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
@@ -38,15 +41,25 @@
 <script>
   const protocol = new pmtiles.Protocol();
   maplibregl.addProtocol("pmtiles", protocol.tile);
-  const url = "pmtiles://" + new URL("preview.pmtiles", window.location.href).href;
   const map = new maplibregl.Map({
     container: "map",
     style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
     bounds: __BOUNDS__,
     fitBoundsOptions: { padding: 40 },
   });
-  map.on("load", () => {
-    map.addSource("delivery", { type: "vector", url });
+  // the whole file, read once: a preview is a few megabytes, and plain static servers then work
+  const archive = fetch("preview.pmtiles")
+    .then((r) => {
+      if (!r.ok) throw new Error("preview.pmtiles: HTTP " + r.status);
+      return r.blob();
+    })
+    .then((blob) => {
+      const tiles = new pmtiles.PMTiles(new pmtiles.FileSource(new File([blob], "preview.pmtiles")));
+      protocol.add(tiles);
+    });
+  const loaded = new Promise((resolve) => map.on("load", resolve));
+  Promise.all([archive, loaded]).then(() => {
+    map.addSource("delivery", { type: "vector", url: "pmtiles://preview.pmtiles" });
     map.addLayer({
       id: "area", type: "line", source: "delivery", "source-layer": "area",
       paint: { "line-color": "#d48f2a", "line-width": 2 },

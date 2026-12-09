@@ -13,7 +13,7 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 
-ZOOMS = (10, 15)  # from a district to a street; every building is kept at every zoom
+ZOOMS = (5, 15)  # from a region to a street, so the page opens on the whole delivery; no dropping
 
 
 def preview_features(buildings: pd.DataFrame, located: pd.DataFrame) -> gpd.GeoDataFrame:
