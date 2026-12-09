@@ -84,5 +84,10 @@ were written down before the run. The result, by rule:
   layers), LIST (a raster made of two files) and the debris estimate (amounts), which come with
   later build steps.
 
+The comparison was run again after the fixes from the review of the whole branch, on the same
+day, with the same result for every source. `delivery.py process`, run by hand on OSU's stored
+delivery, wrote the same buildings and summary as the comparison, and facts equal to gold in all
+115,953 units.
+
 The specifications of the comparison are kept outside the repository, beside the inspection of
 2026-12-07, because they hold our reading of each provider's file.
