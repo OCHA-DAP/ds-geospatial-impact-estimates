@@ -152,6 +152,8 @@ def test_the_area_file_gives_the_analysed_buildings_by_centroid():
     )
     assert flags(placed, "analysed") == {"b00", "b02", "b05"}
     assert flags(placed, "damaged") == {"b00"}
+    # only b00 had a row on it: the others are analysed by the area, not by the delivery's rows
+    assert flags(placed, "matched") == {"b00"}
 
 
 def test_the_rows_give_the_analysed_buildings():

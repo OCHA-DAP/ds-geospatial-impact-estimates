@@ -43,7 +43,9 @@ class PlacementError(ValueError):
 
 @dataclass(frozen=True)
 class Placed:
-    buildings: pd.DataFrame  # id, damaged, analysed: every building matched or analysed
+    # id, matched (a row of the delivery landed on it), damaged, analysed: every building that
+    # is matched or analysed
+    buildings: pd.DataFrame
     rows_matched: dict[str, int]  # mark -> rows that found a building
     rows_unmatched: dict[str, int]  # mark -> rows that found none
     method: str  # "ids", "shapes" or "points"
@@ -165,10 +167,12 @@ def place(
     else:
         seen = set()
     seen -= only_not_assessed
-    ids = sorted(set(best.index) | seen)
+    landed = set(best.index)
+    ids = sorted(landed | seen)
     table = pd.DataFrame(
         {
             "id": ids,
+            "matched": [i in landed for i in ids],
             "damaged": [i in damaged for i in ids],
             "analysed": [i in seen for i in ids],
         }

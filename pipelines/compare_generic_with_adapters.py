@@ -157,12 +157,21 @@ def _one(source: str, conf: dict, settings, work: Path, rules: set[str], reading
     located = delivery._located(buildings, deepest, work / f"located-{EVENT}.parquet")
     facts = units.facts(located, placed, source=source, ingested_at=pd.Timestamp.now("UTC"))
     summary = {
+        "event": EVENT,
+        "source": source,
         "rows_matched": placed.rows_matched,
         "rows_unmatched": placed.rows_unmatched,
         "method": placed.method,
         "notes": list(placed.notes),
         "rules": sorted(rules),
+        "buildings_damaged": int(placed.buildings["damaged"].sum()),
+        "buildings_analysed": None
+        if placed.analysed == "not_stated"
+        else int(placed.buildings["analysed"].sum()),
     }
+    # kept as `process` keeps them, so that `delivery.py preview` can map a compared source
+    placed.buildings.to_parquet(out / "buildings.parquet")
+    (out / "summary.json").write_text(json.dumps(summary, indent=1))
     return facts, summary
 
 

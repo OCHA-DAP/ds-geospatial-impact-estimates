@@ -8,15 +8,19 @@ docs/superpowers/specs/2026-12-08-automatic-processing-design.md):
     specify    a reading + the answers    ->  the specification the pipeline will process
     normalise  a specification + its file ->  the file's rows, each marked damaged, not damaged
                or not assessed (the first part of the generic step)
+    read-stored a copy kept in storage    ->  a reading, by the same rules as `read`
     process    a specification + its file ->  normalise, then place the rows on the event's
                reference buildings and compute the facts per unit (the whole generic step,
                by hand: it reads storage and writes only the folder you name)
+    preview    what `process` wrote       ->  a map of the placed delivery and a page to view it
 
-`read` and `normalise` open a file somebody else made. They therefore run in a separate process
-that is given nothing of this shell (no storage key, no token) and only the few GDAL drivers the
-reader uses. Until the scheduled job exists, run them only on files that were opened before.
+`read`, `read-stored` and `normalise` open a file somebody else made. They therefore run in a
+separate process that is given nothing of this shell (no storage key, no token) and only the few
+GDAL drivers the reader uses. Until the scheduled job exists, run them only on files that were
+opened before.
 
-It touches no storage and no pipeline output: it reads from HDX and writes the files you name.
+`process` reads storage and writes no pipeline output; every other command touches no storage.
+All of them write only the files and folders you name.
 
 Run:
     uv run python pipelines/delivery.py read LINK --out reading.json
@@ -30,7 +34,9 @@ from __future__ import annotations
 
 import argparse
 import glob
+import html
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -40,7 +46,16 @@ from pathlib import Path
 import geopandas as gpd
 import pandas as pd
 
-from gie.delivery import facts, normalise, place, reading, reference, specification, units
+from gie.delivery import (
+    facts,
+    normalise,
+    place,
+    preview,
+    reading,
+    reference,
+    specification,
+    units,
+)
 from gie.events import Event, get_event
 
 CHILD_TIMEOUT_S = 600
@@ -313,6 +328,48 @@ def _process(
     return 0
 
 
+def _preview(out: Path, located: Path | None) -> int:
+    """0: the map and its page are in `out`. 2: something it needs is missing, said plainly."""
+    tool = shutil.which("tippecanoe")
+    if tool is None:
+        print(
+            "The preview needs tippecanoe, which is not installed here (brew install tippecanoe)",
+            file=sys.stderr,
+        )
+        return 2
+    summary = json.loads((out / "summary.json").read_text())
+    cache = located or out.parent / f"located-{summary['event']}.parquet"
+    if not cache.exists():
+        print(
+            f"The event's located buildings are not at {cache}: run `process` first, or name "
+            "them with --located",
+            file=sys.stderr,
+        )
+        return 2
+    points = preview.preview_features(
+        pd.read_parquet(out / "buildings.parquet"), pd.read_parquet(cache)
+    )
+    area = gpd.read_parquet(out / "area.parquet") if (out / "area.parquet").exists() else None
+    summary["tippecanoe"] = preview.tile(points, area, out, tippecanoe=tool)
+    west, south, east, north = (area if area is not None else points).total_bounds
+    damaged, analysed = summary["buildings_damaged"], summary["buildings_analysed"]
+    if analysed is None:
+        counts = f"{damaged:,} damaged buildings; no analysed set was stated"
+    else:
+        counts = f"{damaged:,} damaged of {analysed:,} analysed buildings"
+    page = (Path(__file__).resolve().parent / "preview_page.html").read_text()
+    for key, value in (
+        ("__TITLE__", html.escape(f"{summary['source']}, {summary['event']}")),
+        ("__SUMMARY__", html.escape(counts)),
+        ("__BOUNDS__", json.dumps([[west, south], [east, north]])),
+    ):
+        page = page.replace(key, value)
+    (out / "index.html").write_text(page)
+    (out / "summary.json").write_text(json.dumps(summary, indent=1))
+    print(f"Preview: {out / 'index.html'} (serve the folder over HTTP: python -m http.server)")
+    return 0
+
+
 def _specify(reading_file: Path, answers_file: Path, out: Path | None) -> int:
     try:
         spec = specification.build(
@@ -395,9 +452,18 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         help="where the event's located buildings are kept (default: beside --out)",
     )
+    show = commands.add_parser("preview", help="map one processed delivery and write a page")
+    show.add_argument("--out", type=Path, required=True, help="the folder `process` wrote")
+    show.add_argument(
+        "--located",
+        type=Path,
+        help="the event's located buildings (default: beside --out, as `process` keeps them)",
+    )
     args = ap.parse_args(argv)
     if args.command == "read":
         return _read(args.link, args.out, args.in_this_process)
+    if args.command == "preview":
+        return _preview(args.out, args.located)
     if args.command == "read-stored":
         return _read_stored(args.file, args.name, args.area, args.out, args.in_this_process)
     if args.command == "normalise":
