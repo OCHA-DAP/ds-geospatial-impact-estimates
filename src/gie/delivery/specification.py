@@ -247,9 +247,11 @@ def build(reading: dict, answers: dict) -> dict:
 def check(spec: dict, reading: dict) -> None:
     """Raise SpecificationError unless this specification belongs to this reading: the same file,
     by its checksum and where it is, with the layer and the column the specification names."""
+    file = reading["file"]  # a refused reading's file can hold no more than its HDX id
     place = {k: v for k, v in spec["file"].items() if k in ("source", "path", "hdx_resource")}
-    here = {k: v for k, v in _where(reading["file"]).items() if k in place}
-    same = spec["file"]["sha256"] == reading["file"].get("sha256") and place == here
+    here = {"source": file.get("source", "hdx"), "path": file.get("path")}
+    here["hdx_resource"] = file.get("hdx_resource")
+    same = spec["file"]["sha256"] == file.get("sha256") and place == {k: here[k] for k in place}
     if not same:
         raise SpecificationError(
             "this specification was confirmed for a different file: the checksum does not match"

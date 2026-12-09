@@ -5,7 +5,7 @@ import copy
 import pytest
 
 from gie.delivery import specification
-from tests.delivery.samples import ANSWERS, AREA_ID, DID, READING, RID
+from tests.delivery.samples import ANSWERS, AREA_ID, DID, READING, REFUSED_READING, RID
 
 
 def values(**marks):
@@ -276,3 +276,10 @@ def test_check_refuses_a_stored_specification_for_a_different_file():
     other["file"]["path"] = "bronze/event=e/source=s/adm0=VE/other.gpkg"
     with pytest.raises(specification.SpecificationError, match="different file"):
         specification.check(s, other)
+
+
+def test_check_refuses_a_refused_reading_with_a_reason_not_a_crash():
+    # a refused reading's file holds only its HDX id: no checksum, no dataset
+    s = specification.build(READING, ANSWERS)
+    with pytest.raises(specification.SpecificationError, match="different file"):
+        specification.check(s, REFUSED_READING)
