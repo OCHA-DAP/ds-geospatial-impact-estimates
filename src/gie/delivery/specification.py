@@ -8,13 +8,18 @@ reading, with a reason written for the provider. It holds no person's name or ad
     specification
       version     1
       event       the event's id
-      file        hdx_dataset, hdx_resource, layer, bytes, sha256
+      file        source "hdx": hdx_dataset, hdx_resource | source "stored": path (a copy kept in
+                  storage, such as one an adapter reads); then layer, bytes, sha256
       kind        as the reader found it
+      ids         {column} the column that holds reference-building ids, or null: the reader's
+                  proposal unless the answers name another column or say null. The provider is
+                  not asked about it; the rows fall back to their shapes when the ids match too
+                  few buildings
       damage      {mode: "values", column, damaged: [..], not_damaged: [..], not_assessed: [..],
                    missing: "not_assessed"}
                   | {mode: "threshold", column, threshold, damaged_when, missing: "not_assessed"}
                   | {mode: "every_row"}
-      analysed    {mode: "area_file", hdx_dataset, hdx_resource, bytes, sha256}
+      analysed    {mode: "area_file", source, hdx_dataset and hdx_resource | path, bytes, sha256}
                   | {mode: "rows"} | {mode: "not_stated"}
       relation    {how: "starts"} | {how: "updates" | "replaces", line: <the line's id>}
                   how this delivery relates to the organisation's earlier ones for the event
@@ -136,16 +141,54 @@ def _analysed(reading: dict, answer: object, damage: dict) -> dict:
         return {"mode": "rows"}
     if mode == "area_file":
         for found in reading["proposals"]["analysed"]["candidates"]:
-            if found["hdx_resource"] == answer.get("hdx_resource"):
-                return {
-                    "mode": "area_file",
+            if found.get("source") == "stored":
+                if answer.get("path") is not None and found["path"] == answer.get("path"):
+                    where = {"source": "stored", "path": found["path"]}
+                    return {
+                        "mode": "area_file",
+                        **where,
+                        "bytes": found["bytes"],
+                        "sha256": found["sha256"],
+                    }
+            elif answer.get("hdx_resource") is not None and found["hdx_resource"] == answer.get(
+                "hdx_resource"
+            ):
+                where = {
+                    "source": "hdx",
                     "hdx_dataset": reading["file"]["hdx_dataset"],
                     "hdx_resource": found["hdx_resource"],
+                }
+                return {
+                    "mode": "area_file",
+                    **where,
                     "bytes": found["bytes"],
                     "sha256": found["sha256"],
                 }
         raise SpecificationError("that file is not one of the area files found beside this file")
     raise SpecificationError(f"analysed mode must be one of {', '.join(ANALYSED_MODES)}")
+
+
+def _where(file: dict) -> dict:
+    """Where the delivery's file is: its two HDX ids, or its path in storage."""
+    if file.get("source") == "stored":
+        return {"source": "stored", "path": file["path"]}
+    return {
+        "source": "hdx",
+        "hdx_dataset": file["hdx_dataset"],
+        "hdx_resource": file["hdx_resource"],
+    }
+
+
+def _ids(reading: dict, answers: dict) -> dict | None:
+    if "ids" not in answers:  # the provider is not asked: the reader's proposal stands
+        column = reading["proposals"]["ids"]["column"]
+        return {"column": column} if column else None
+    answer = answers["ids"]
+    if answer is None:
+        return None
+    if not isinstance(answer, str):
+        raise SpecificationError(f"ids must name a column, not {answer!r}")
+    return {"column": _column(reading, answer)["name"]}
 
 
 def _relation(answer: object) -> dict:
@@ -182,13 +225,13 @@ def build(reading: dict, answers: dict) -> dict:
     damage = _damage(reading, answers.get("damage"))
     analysed = _analysed(reading, answers.get("analysed"), damage)
     relation = _relation(answers.get("relation"))
+    ids = _ids(reading, answers)
     layer = reading["layers"][0]
     return {
         "version": SPEC_VERSION,
         "event": event,
         "file": {
-            "hdx_dataset": reading["file"]["hdx_dataset"],
-            "hdx_resource": reading["file"]["hdx_resource"],
+            **_where(reading["file"]),
             "layer": layer["name"],
             "bytes": reading["file"]["bytes"],
             "sha256": reading["file"]["sha256"],
@@ -197,15 +240,16 @@ def build(reading: dict, answers: dict) -> dict:
         "damage": damage,
         "analysed": analysed,
         "relation": relation,
+        "ids": ids,
     }
 
 
 def check(spec: dict, reading: dict) -> None:
     """Raise SpecificationError unless this specification belongs to this reading: the same file,
-    by its checksum, with the layer and the column the specification names."""
-    same = spec["file"]["sha256"] == reading["file"].get("sha256") and spec["file"][
-        "hdx_resource"
-    ] == reading["file"].get("hdx_resource")
+    by its checksum and where it is, with the layer and the column the specification names."""
+    place = {k: v for k, v in spec["file"].items() if k in ("source", "path", "hdx_resource")}
+    here = {k: v for k, v in _where(reading["file"]).items() if k in place}
+    same = spec["file"]["sha256"] == reading["file"].get("sha256") and place == here
     if not same:
         raise SpecificationError(
             "this specification was confirmed for a different file: the checksum does not match"

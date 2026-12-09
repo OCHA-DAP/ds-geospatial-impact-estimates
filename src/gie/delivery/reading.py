@@ -10,7 +10,9 @@ The shape of the reading:
 
     version      1
     file         hdx_dataset, hdx_resource, name, format, bytes, sha256
-                 (only hdx_resource when HDX refused; no bytes or sha256 before a download)
+                 (only hdx_resource when HDX refused; no bytes or sha256 before a download);
+                 for a file kept in storage (``read_stored``): source "stored", path, name,
+                 bytes, sha256, and the area files are given rather than looked for
     hdx          what HDX states about the dataset: organisation, title, licence, method,
                  caveats, period, countries, dataset_name
     refused      null, or {reason, rule}
@@ -25,8 +27,10 @@ The shape of the reading:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import tempfile
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
@@ -53,6 +57,32 @@ def _plain(reading: dict) -> dict:
     return json.loads(json.dumps(reading, allow_nan=False))
 
 
+def _not_the_area(layers: tuple[facts.Layer, ...], layer: facts.Layer) -> str | None:
+    """Why a possible area file is not the analysed area of this layer; None when it can be."""
+    if len(layers) != 1 or layers[0].kind != "areas":
+        return "does not hold a few large areas"
+    if layer.extent is None:
+        return "this file has no extent to compare"
+    if not proposals.covers(layers[0].extent, layer.extent):
+        return "does not cover the file's extent"
+    return None
+
+
+def _area_proposal(candidates: list, skipped: list, where: str, what: str) -> dict:
+    if len(candidates) == 1:
+        rule = f"the only file {where} that {what}"
+    elif candidates:
+        rule = f"{len(candidates)} files {where} could be the analysed area: the choice is open"
+    else:
+        rule = f"no file {where} {what}"
+    return {
+        "area_file": candidates[0] if len(candidates) == 1 else None,
+        "candidates": candidates,
+        "skipped": skipped,
+        "rule": rule,
+    }
+
+
 def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, download) -> dict:
     """Look beside the product for the file that holds the analysed area."""
     by_name = [s for s in product.siblings if s.is_upload and proposals.is_area_name(s.name)]
@@ -72,12 +102,9 @@ def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, do
         except (hdx.HdxError, facts.UnreadableFile) as e:
             skipped.append({"name": sibling.name, "reason": str(e)})
             continue
-        if len(layers) != 1 or layers[0].kind != "areas":
-            skipped.append({"name": sibling.name, "reason": "does not hold a few large areas"})
-        elif layer.extent is None:
-            skipped.append({"name": sibling.name, "reason": "this file has no extent to compare"})
-        elif not proposals.covers(layers[0].extent, layer.extent):
-            skipped.append({"name": sibling.name, "reason": "does not cover the file's extent"})
+        why_not = _not_the_area(layers, layer)
+        if why_not:
+            skipped.append({"name": sibling.name, "reason": why_not})
         else:
             candidates.append(
                 {
@@ -91,21 +118,30 @@ def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, do
         reason = f"not tried: only the first {AREA_FILES_TRIED} such files are"
         skipped.append({"name": sibling.name, "reason": reason})
     what = "is named like an analysed area, holds a few large areas and covers this file"
-    if len(candidates) == 1:
-        rule = f"the only file beside this one that {what}"
-    elif candidates:
-        rule = (
-            f"{len(candidates)} files beside this one could be the analysed area: "
-            "the choice is open"
-        )
-    else:
-        rule = f"no file beside this one {what}"
+    return _area_proposal(candidates, skipped, "beside this one", what)
+
+
+def _propose(layer: facts.Layer, events: dict[str, Event], analysed: dict) -> dict:
+    proposed, choices, event_rule = proposals.event_for(layer.extent, events)
+    id_column, id_rule = proposals.reference_ids(layer)
     return {
-        "area_file": candidates[0] if len(candidates) == 1 else None,
-        "candidates": candidates,
-        "skipped": skipped,
-        "rule": rule,
+        "event": {
+            "value": proposed,
+            "choices": [{"id": e, "name": events[e].name} for e in choices],
+            "rule": event_rule,
+        },
+        "damage": asdict(proposals.damage(layer)),
+        "ids": {"column": id_column, "rule": id_rule},
+        "analysed": analysed,
     }
+
+
+def _checksum(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(2**20), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def read(
@@ -170,18 +206,72 @@ def read(
         if no:
             return refused(*no)
         layer = layers[0]
-        proposed, choices, event_rule = proposals.event_for(layer.extent, events)
-        id_column, id_rule = proposals.reference_ids(layer)
-        reading["proposals"] = {
-            "event": {
-                "value": proposed,
-                "choices": [{"id": e, "name": events[e].name} for e in choices],
-                "rule": event_rule,
-            },
-            "damage": asdict(proposals.damage(layer)),
-            "ids": {"column": id_column, "rule": id_rule},
-            "analysed": _analysed(product, layer, folder, lookup, download),
-        }
+        reading["proposals"] = _propose(
+            layer, events, _analysed(product, layer, folder, lookup, download)
+        )
+    return _plain(reading)
+
+
+def read_stored(
+    path: Path,
+    *,
+    name: str,
+    events: dict[str, Event] | None = None,
+    area_files: Sequence[tuple[Path, str]] = (),
+) -> dict:
+    """The reading of a file kept in storage, such as a copy an adapter reads: by the same rules
+    as ``read``, with no HDX record. ``path`` is the local copy and ``name`` its path in storage.
+    The possible area files are given, not looked for: each is a local copy and its path in
+    storage."""
+    events = load_events() if events is None else events
+    reading: dict = {
+        "version": READING_VERSION,
+        "file": {
+            "source": "stored",
+            "path": name,
+            "name": PurePosixPath(name).name,
+            "bytes": path.stat().st_size,
+            "sha256": _checksum(path),
+        },
+        "hdx": {},
+        "refused": None,
+        "layers": [],
+        "proposals": None,
+    }
+    try:
+        layers = facts.read_file(path)
+    except facts.UnreadableFile as e:
+        reading["refused"] = {"reason": str(e), "rule": "file"}
+        return _plain(reading)
+    reading["layers"] = [asdict(layer) for layer in layers]
+    no = proposals.refusal(layers)
+    if no:
+        reading["refused"] = {"reason": no[0], "rule": no[1]}
+        return _plain(reading)
+    layer = layers[0]
+    candidates, skipped = [], []
+    for local, kept in area_files:
+        kept_name = PurePosixPath(kept).name
+        try:
+            why_not = _not_the_area(facts.read_file(local), layer)
+        except facts.UnreadableFile as e:
+            why_not = str(e)
+        if why_not:
+            skipped.append({"name": kept_name, "reason": why_not})
+        else:
+            candidates.append(
+                {
+                    "source": "stored",
+                    "path": kept,
+                    "name": kept_name,
+                    "bytes": local.stat().st_size,
+                    "sha256": _checksum(local),
+                }
+            )
+    what = "was given as its analysed area, holds a few large areas and covers this file"
+    reading["proposals"] = _propose(
+        layer, events, _area_proposal(candidates, skipped, "given with this one", what)
+    )
     return _plain(reading)
 
 

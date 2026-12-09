@@ -18,9 +18,10 @@ def threshold(column, value, when="at_least"):
 
 def test_the_specification_has_exactly_its_keys_and_copies_the_checksums():
     s = specification.build(READING, ANSWERS)
-    assert set(s) == {"version", "event", "file", "kind", "damage", "analysed", "relation"}
+    assert set(s) == {"version", "event", "file", "kind", "damage", "analysed", "relation", "ids"}
     assert (s["version"], s["event"], s["kind"]) == (1, "open-a", "building_polygons")
     assert s["file"] == {
+        "source": "hdx",
         "hdx_dataset": DID,
         "hdx_resource": RID,
         "layer": "buildings",
@@ -29,11 +30,13 @@ def test_the_specification_has_exactly_its_keys_and_copies_the_checksums():
     }
     assert s["analysed"] == {
         "mode": "area_file",
+        "source": "hdx",
         "hdx_dataset": DID,
         "hdx_resource": AREA_ID,
         "bytes": 99,
         "sha256": "cd" * 32,
     }
+    assert s["ids"] is None  # the reader proposed no column of reference ids
     # a row with no value in the damage column is not assessed: a fixed rule, written down
     assert s["damage"] == {
         "mode": "values",
@@ -190,3 +193,86 @@ def test_the_relation_to_earlier_deliveries_is_carried_as_the_provider_stated_it
     for how in ("updates", "replaces"):
         s = specification.build(READING, {**ANSWERS, "relation": {"how": how, "line": line}})
         assert s["relation"] == {"how": how, "line": line}
+
+
+# A file kept in storage (a copy an adapter reads), and the column of reference ids.
+
+KEPT = "bronze/event=e/source=s/adm0=VE/buildings.gpkg"
+KEPT_AREA = "bronze/event=e/source=s/adm0=VE/aoi.geojson"
+
+
+def stored_reading():
+    r = copy.deepcopy(READING)
+    r["file"] = {
+        "source": "stored",
+        "path": KEPT,
+        "name": "buildings.gpkg",
+        "bytes": 1234,
+        "sha256": "ab" * 32,
+    }
+    area = {"source": "stored", "path": KEPT_AREA, "name": "aoi.geojson", "bytes": 99}
+    area["sha256"] = "cd" * 32
+    r["proposals"]["analysed"].update(area_file=area, candidates=[area])
+    return r
+
+
+def with_id_column(r, proposed):
+    r = copy.deepcopy(r)
+    r["layers"][0]["columns"].append(
+        {
+            "name": "gers_id",
+            "dtype": "object",
+            "missing": 0,
+            "distinct": 60,
+            "values": None,
+            "range": None,
+            "unique": True,
+            "id_like_share": 1.0,
+        }
+    )
+    r["proposals"]["ids"]["column"] = proposed
+    return r
+
+
+def test_the_specification_carries_where_the_file_is_kept():
+    answers = {**ANSWERS, "analysed": {"mode": "area_file", "path": KEPT_AREA}}
+    s = specification.build(stored_reading(), answers)
+    assert s["file"] == {
+        "source": "stored",
+        "path": KEPT,
+        "layer": "buildings",
+        "bytes": 1234,
+        "sha256": "ab" * 32,
+    }
+    assert s["analysed"] == {
+        "mode": "area_file",
+        "source": "stored",
+        "path": KEPT_AREA,
+        "bytes": 99,
+        "sha256": "cd" * 32,
+    }
+
+
+def test_ids_default_to_the_reader_proposal():
+    s = specification.build(with_id_column(READING, "gers_id"), ANSWERS)
+    assert s["ids"] == {"column": "gers_id"}
+
+
+def test_the_answers_can_say_the_rows_carry_no_ids():
+    s = specification.build(with_id_column(READING, "gers_id"), {**ANSWERS, "ids": None})
+    assert s["ids"] is None
+
+
+def test_an_id_column_that_is_not_in_the_file_is_refused():
+    with pytest.raises(specification.SpecificationError, match="no column named nope"):
+        specification.build(READING, {**ANSWERS, "ids": "nope"})
+
+
+def test_check_refuses_a_stored_specification_for_a_different_file():
+    answers = {**ANSWERS, "analysed": {"mode": "area_file", "path": KEPT_AREA}}
+    s = specification.build(stored_reading(), answers)
+    specification.check(s, stored_reading())  # the same kept file
+    other = stored_reading()
+    other["file"]["path"] = "bronze/event=e/source=s/adm0=VE/other.gpkg"
+    with pytest.raises(specification.SpecificationError, match="different file"):
+        specification.check(s, other)
