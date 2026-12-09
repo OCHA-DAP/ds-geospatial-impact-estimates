@@ -209,16 +209,15 @@ def test_a_file_that_gdal_reads_with_another_driver_than_its_name_promises_is_re
         facts.read_file(topo)
 
 
-def test_every_listed_format_is_read_and_the_two_dropped_ones_are_named(make):
+def test_every_listed_format_is_read_and_kml_is_named_as_not_read(make):
     assert one(make.buildings("b.fgb", n=60)).driver == "FlatGeobuf"
     as_json = make.path("b.json")
     as_json.write_bytes(make.buildings("b.geojson", n=60).read_bytes())
     assert one(as_json).driver == "GeoJSON"
-    for name in ("b.parquet", "b.kml"):
-        p = make.path(name)
-        p.write_bytes(b"whatever")
-        with pytest.raises(facts.UnreadableFile, match="no reader for"):
-            facts.read_file(p)
+    p = make.path("b.kml")
+    p.write_bytes(b"whatever")
+    with pytest.raises(facts.UnreadableFile, match="no reader for .kml"):
+        facts.read_file(p)
 
 
 @pytest.mark.parametrize("damage", ["encrypted", "deflate64", "crc"])
@@ -283,3 +282,109 @@ def test_a_range_ignores_values_that_are_not_finite():
     scores = [0.0, float("inf"), float("-inf")] + [float(i) for i in range(1, 20)]
     col = facts.profile(pd.DataFrame({"score": scores}))[0]
     assert col.range == (0.0, 19.0)
+
+
+# --- Parquet: read with pyarrow, never by GDAL -------------------------------------------------
+
+
+def _gdal_was_asked(*args, **kwargs):
+    raise AssertionError("GDAL was given a Parquet file")
+
+
+def test_geoparquet_in_metres_is_read_as_buildings_with_its_extent_in_degrees(make, monkeypatch):
+    path = make.geoparquet("b.parquet", make.buildings("_b.gpkg", n=60))
+    monkeypatch.setattr(facts.pyogrio, "list_layers", _gdal_was_asked)
+    monkeypatch.setattr(facts.pyogrio, "read_dataframe", _gdal_was_asked)
+    lay = one(path)
+    assert (lay.kind, lay.rows, lay.crs, lay.driver) == (
+        "building_polygons",
+        60,
+        "EPSG:32619",
+        "Parquet",
+    )
+    west, south, east, north = lay.extent
+    assert -180 <= west < east <= 180 and -90 <= south < north <= 90
+
+
+@pytest.mark.parametrize("content", ["geojson", "pointer"])
+def test_a_file_named_parquet_that_is_not_parquet_is_refused_before_anything_parses_it(
+    make, monkeypatch, content
+):
+    import geopandas
+    import pyarrow.parquet
+
+    def parser_was_asked(*args, **kwargs):
+        raise AssertionError("a parser was given a file whose first bytes do not fit its name")
+
+    for module, name in (
+        (facts.pyogrio, "list_layers"),
+        (pyarrow.parquet, "read_schema"),
+        (pyarrow.parquet, "read_table"),
+        (geopandas, "read_parquet"),
+        (pd, "read_parquet"),
+    ):
+        monkeypatch.setattr(module, name, parser_was_asked)
+    if content == "geojson":
+        path = make.path("p.parquet")
+        path.write_bytes(make.points("_p.geojson").read_bytes())
+    else:
+        path = make.pointer("p.parquet", make.decoy_csv())
+    with pytest.raises(facts.UnreadableFile, match="named .parquet and does not start like"):
+        facts.read_file(path)
+
+
+@pytest.mark.parametrize(
+    "cut, reason", [(100, "does not end like such a file"), (4, "encrypted Parquet file")]
+)
+def test_a_parquet_file_cut_short_or_encrypted_is_refused(make, cut, reason):
+    whole = make.geoparquet("_whole.parquet", make.buildings("_b.gpkg")).read_bytes()
+    path = make.path("b.parquet")
+    path.write_bytes(whole[:-cut] + (b"PARE" if cut == 4 else b""))  # PARE: an encrypted footer
+    with pytest.raises(facts.UnreadableFile, match=reason):
+        facts.read_file(path)
+
+
+def test_a_parquet_table_with_longitude_and_latitude_is_points_like_the_csv(make):
+    lay = one(make.lonlat_parquet("pts.parquet", blank=5))
+    csv = one(make.lonlat_csv("pts.csv", blank=5))
+    assert (lay.kind, lay.geometry, lay.driver) == ("points", {"Point": 25}, "Parquet")
+    assert (lay.crs, lay.shapes) == (csv.crs, csv.shapes)
+    # a CSV keeps fewer digits than the binary value, so its extent differs in the last place
+    assert lay.extent == pytest.approx(csv.extent, abs=1e-9)
+    same = [(c.name, c.dtype, c.missing, c.distinct, c.values) for c in lay.columns]
+    assert same == [(c.name, c.dtype, c.missing, c.distinct, c.values) for c in csv.columns]
+
+
+def test_geoparquet_in_a_zip_reads_like_the_same_file_on_its_own(make):
+    plain = make.geoparquet("buildings.parquet", make.buildings("_b.gpkg"))
+    zipped = make.zip_with_member("g.zip", "buildings.parquet", plain.read_bytes())
+    assert facts.read_file(zipped) == facts.read_file(plain)
+
+
+def test_a_parquet_member_of_a_zip_is_under_the_size_guard(make):
+    plain = make.geoparquet("buildings.parquet", make.buildings("_b.gpkg"))
+    zipped = make.zip_with_member("g.zip", "buildings.parquet", plain.read_bytes())
+    with pytest.raises(facts.UnreadableFile, match="larger than"):
+        facts.read_file(zipped, max_member_bytes=10)
+
+
+def test_a_geoparquet_with_no_rows_is_refused_like_any_empty_file(make):
+    with pytest.raises(facts.UnreadableFile, match="holds no rows"):
+        facts.read_file(make.geoparquet("e.parquet", make.buildings("_e.gpkg", n=0)))
+
+
+@pytest.mark.parametrize("damage", ["zeroed inside", "nothing but its markers"])
+def test_a_parquet_file_damaged_inside_is_a_refusal_not_a_crash(make, damage):
+    whole = make.geoparquet("_whole.parquet", make.buildings("_b.gpkg")).read_bytes()
+    path = make.path("b.parquet")
+    if damage == "zeroed inside":  # pyarrow raises OSError: the footer cannot be decoded
+        path.write_bytes(whole[:4] + b"\x00" * (len(whole) - 8) + whole[-4:])
+    else:  # pyarrow raises ArrowInvalid, a ValueError
+        path.write_bytes(b"PAR1PAR1")
+    with pytest.raises(facts.UnreadableFile, match="could not be read: "):
+        facts.read_file(path)
+
+
+def test_shapes_stored_as_bytes_in_plain_parquet_are_refused_with_the_reason(make):
+    with pytest.raises(facts.UnreadableFile, match="column geometry holds shapes.*'geo' metadata"):
+        facts.read_file(make.wkb_parquet("w.parquet"))

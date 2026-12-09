@@ -25,6 +25,17 @@ def _square(x: float, y: float, area_m2: float) -> Polygon:
     return box(x, y, x + side, y + side)
 
 
+def _lonlat_frame(n: int, blank: int) -> pd.DataFrame:
+    """n rows with a longitude and a latitude; the first `blank` rows have neither."""
+    return pd.DataFrame(
+        {
+            "longitude": [None if i < blank else -66.93 + 0.001 * i for i in range(n)],
+            "latitude": [None if i < blank else 10.49 + 0.001 * i for i in range(n)],
+            "damaged": [i % 2 for i in range(n)],
+        }
+    )
+
+
 class Make:
     """Writes small files under one folder and returns their paths."""
 
@@ -92,13 +103,68 @@ class Make:
     def lonlat_csv(self, name, n=30, blank=0) -> Path:
         """n rows with a longitude and a latitude; the first `blank` rows have neither."""
         path = self.path(name)
-        pd.DataFrame(
+        _lonlat_frame(n, blank).to_csv(path, index=False)
+        return path
+
+    def lonlat_parquet(self, name, n=30, blank=0) -> Path:
+        """The table `lonlat_csv` writes, as a Parquet file with no "geo" metadata."""
+        path = self.path(name)
+        _lonlat_frame(n, blank).to_parquet(path, index=False)
+        return path
+
+    def geoparquet(self, name, source: Path) -> Path:
+        """The shapes and columns of `source`, a file another builder made, as GeoParquet."""
+        path = self.path(name)
+        gpd.read_file(source).to_parquet(path)
+        return path
+
+    def wkb_parquet(self, name, n=30) -> Path:
+        """Points stored as WKB bytes in a Parquet file with no "geo" metadata."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        import shapely
+
+        shapes = shapely.to_wkb([Point(-66.93 + 0.001 * i, 10.49) for i in range(n)])
+        table = pa.table(
+            {"geometry": pa.array(list(shapes), pa.binary()), "damaged": [i % 2 for i in range(n)]}
+        )
+        path = self.path(name)
+        pq.write_table(table, path)
+        return path
+
+    def odd_parquet(self, name, n=30) -> Path:
+        """Points from a longitude and a latitude, beside column types a CSV never has: bytes
+        that are not shapes, lists, records, decimals, times with a time zone, and categories
+        one of which no row has."""
+        import datetime
+        import decimal
+
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        utc = datetime.UTC
+        table = pa.table(
             {
-                "longitude": [None if i < blank else -66.93 + 0.001 * i for i in range(n)],
-                "latitude": [None if i < blank else 10.49 + 0.001 * i for i in range(n)],
-                "damaged": [i % 2 for i in range(n)],
+                "longitude": [-66.93 + 0.001 * i for i in range(n)],
+                "latitude": [10.49 + 0.001 * i for i in range(n)],
+                "blob": pa.array([bytes([i % 3]) * 4 for i in range(n)], pa.binary()),
+                "tags": pa.array([[i, i + 1] for i in range(n)], pa.list_(pa.int64())),
+                "where": pa.array([{"street": f"s{i % 2}", "number": i} for i in range(n)]),
+                "damage_score": pa.array(
+                    [decimal.Decimal(i) / 100 for i in range(n)], pa.decimal128(6, 2)
+                ),
+                "seen": pa.array(
+                    [datetime.datetime(2026, 6, 25, i % 24, tzinfo=utc) for i in range(n)],
+                    pa.timestamp("us", tz="UTC"),
+                ),
+                "grade": pa.DictionaryArray.from_arrays(
+                    pa.array([i % 2 for i in range(n)], pa.int32()),
+                    pa.array(["destroyed", "damaged", "unused"]),
+                ),
             }
-        ).to_csv(path, index=False)
+        )
+        path = self.path(name)
+        pq.write_table(table, path)
         return path
 
     def plain_csv(self, name) -> Path:

@@ -56,7 +56,8 @@ def _plain(reading: dict) -> dict:
 def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, download) -> dict:
     """Look beside the product for the file that holds the analysed area."""
     by_name = [s for s in product.siblings if s.is_upload and proposals.is_area_name(s.name)]
-    named = [s for s in by_name if PurePosixPath(s.name).suffix.lower() in facts.VECTOR]
+    tried = facts.VECTOR | facts.PARQUET
+    named = [s for s in by_name if PurePosixPath(s.name).suffix.lower() in tried]
     candidates, skipped = [], []
     for sibling in by_name:  # "did not look" must never read as "found none"
         if sibling not in named:
