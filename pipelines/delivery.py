@@ -89,6 +89,42 @@ def _read(link: str, out: Path | None, in_this_process: bool) -> int:
     return 0
 
 
+def _read_stored(
+    file: Path, name: str, areas: list[str], out: Path | None, in_this_process: bool
+) -> int:
+    """A reading of a copy kept in storage. Each of `areas` is LOCAL=STORED: the local copy of a
+    possible area file and its path in storage."""
+    if in_this_process:
+        pairs = [(Path(a.split("=", 1)[0]), a.split("=", 1)[1]) for a in areas]
+        result = reading.read_stored(file, name=name, area_files=pairs)
+        if out:
+            out.write_text(json.dumps(result, indent=1))
+        print(reading.summary(result))
+        return 0
+    with tempfile.TemporaryDirectory(prefix="delivery-reading-") as tmp:
+        target = out or Path(tmp) / "reading.json"
+        script = str(Path(__file__).resolve())
+        command = [sys.executable, "-I", script, "read-stored", "--file", str(file)]
+        command += ["--name", name]
+        for area in areas:
+            command += ["--area", area]
+        command += ["--out", str(target), "--in-this-process"]
+        child = subprocess.run(
+            command,
+            env=child_environment(),
+            capture_output=True,
+            text=True,
+            timeout=CHILD_TIMEOUT_S,
+        )
+        if child.returncode != 0:
+            last = (child.stderr.strip().splitlines() or ["it wrote no error text"])[-1]
+            print(f"The reading failed. This is an error, not a refusal: {last}", file=sys.stderr)
+            return 1
+        result = json.loads(target.read_text())
+    print(reading.summary(result))
+    return 0
+
+
 def normalise_command(spec: Path, file: Path, area: Path | None, out: Path) -> list[str]:
     """This script again, isolated as for `read`, told to normalise in that process."""
     script = str(Path(__file__).resolve())
@@ -328,6 +364,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="normalise in this process (what the separate process is started with)",
     )
+    stored = commands.add_parser(
+        "read-stored", help="read a copy kept in storage into a reading (in a separate process)"
+    )
+    stored.add_argument("--file", type=Path, required=True, help="the local copy of the file")
+    stored.add_argument("--name", required=True, help="its path in storage")
+    stored.add_argument(
+        "--area",
+        action="append",
+        default=[],
+        metavar="LOCAL=STORED",
+        help="a possible area file: its local copy and its path in storage (repeatable)",
+    )
+    stored.add_argument("--out", type=Path, help="write the reading (JSON) here")
+    stored.add_argument(
+        "--in-this-process",
+        action="store_true",
+        help="do the reading in this process (what the separate process is started with)",
+    )
     proc = commands.add_parser(
         "process", help="normalise, place and compute the facts of one delivery, by hand"
     )
@@ -344,6 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.command == "read":
         return _read(args.link, args.out, args.in_this_process)
+    if args.command == "read-stored":
+        return _read_stored(args.file, args.name, args.area, args.out, args.in_this_process)
     if args.command == "normalise":
         return _normalise(args.spec, args.file, args.area, args.out, args.in_this_process)
     if args.command == "process":
