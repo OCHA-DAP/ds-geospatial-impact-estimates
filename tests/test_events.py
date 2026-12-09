@@ -154,12 +154,14 @@ def test_an_event_records_its_overture_release(tmp_path):
 
 def test_an_overture_release_must_be_written_as_text(tmp_path):
     # unquoted, YAML reads 2026-06-17 as a date, and a release name is not a date
-    dated = VALID.replace("    status: active\n", "    status: active\n    overture_release: 2026-06-17\n", 1)
+    unquoted = "    status: active\n    overture_release: 2026-06-17\n"
+    dated = VALID.replace("    status: active\n", unquoted, 1)
     with pytest.raises(events.EventRegistryError, match="overture_release"):
         events.load_events(_write(tmp_path, dated))
 
 
 def test_checked_in_events_record_the_release_their_buildings_come_from():
     evs = events.load_events()
-    for event_id in ("20260624-ve-earthquake", "20260810-co-earthquake", "20260624-ve-earthquake-rehearsal"):
+    venezuela, colombia = "20260624-ve-earthquake", "20260810-co-earthquake"
+    for event_id in (venezuela, colombia, f"{venezuela}-rehearsal"):
         assert evs[event_id].overture_release == "2026-06-17.0"

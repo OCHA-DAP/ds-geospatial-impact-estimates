@@ -36,6 +36,11 @@ Option 3, as designed in docs/superpowers/specs/2026-12-08-automatic-processing-
   the building holding a polygon's inside point, the nearest building within 20 m of a point),
   and computes the facts per H3 cell and admin unit in gold's shape (`gie.delivery.normalise`,
   `place`, `units`).
+* When several rows land on one building, damaged wins over not damaged, and either wins over
+  not assessed. The design says a building matched by a not-assessed row is never in the
+  analysed set; where the rows on a building disagree, the winning row decides, so only a
+  building whose rows are all not assessed is left out of the analysed set, even inside the
+  area file.
 * Option 1 is what made every new event slow, and it puts new code for an untrusted file in the
   pipeline during a response.
 * Option 2 moves the same work to the providers, at the worst moment, and loses what they cannot
