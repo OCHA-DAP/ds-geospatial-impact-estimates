@@ -21,8 +21,11 @@
     padding: 14px 16px; font-size: 14px; line-height: 1.45; }
   .panel h1 { font-size: 16px; margin: 0 0 6px; }
   .panel p { margin: 0 0 6px; }
-  .key { display: flex; gap: 14px; margin-top: 8px; font-size: 13px; }
-  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .notes { margin: 0 0 6px; padding-left: 18px; font-size: 13px; }
+  .notes:empty { display: none; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+    box-sizing: border-box; }
   .muted { color: #5e6a6b; font-size: 12px; }
 </style>
 </head>
@@ -31,9 +34,12 @@
 <div class="panel">
   <h1>__TITLE__</h1>
   <p>__SUMMARY__</p>
+  <p>__ROWS__</p>
+  <ul class="notes">__NOTES__</ul>
   <div class="key">
     <span><i style="background:#0e3b82"></i>damaged</span>
     <span><i style="background:#9db1b3"></i>not damaged</span>
+    <span><i style="background:#ffffff;border:1px solid #5e6a6b"></i>not assessed</span>
     <span><i style="background:none;border:2px solid #d48f2a;border-radius:2px"></i>area analysed</span>
   </div>
   <p class="muted">Preview by the generic step (build step 2). Not on any viewer.</p>
@@ -68,7 +74,11 @@
       id: "buildings", type: "circle", source: "delivery", "source-layer": "buildings",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 15, 4],
-        "circle-color": ["case", ["==", ["get", "damaged"], true], "#0e3b82", "#9db1b3"],
+        "circle-color": [
+          "match", ["get", "mark"], "damaged", "#0e3b82", "not_damaged", "#9db1b3", "#ffffff",
+        ],
+        "circle-stroke-color": "#5e6a6b",
+        "circle-stroke-width": ["match", ["get", "mark"], "not_assessed", 1, 0],
       },
     });
   });

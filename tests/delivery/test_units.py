@@ -141,3 +141,28 @@ def test_the_long_format_matches_gold():
     }
     assert facts.loc[facts.unit_type == "h3", "unit_name"].isna().all()
     assert set(facts.loc[facts.unit_type == "adm1", "unit_name"]) == {"Unit A", "Unit B"}
+
+
+# The located set must be the one the delivery was placed on
+
+
+def test_a_placed_building_missing_from_the_located_set_stops():
+    located = units.locate(buildings().iloc[:4], admin())  # made before b1 and o1 were added
+    with pytest.raises(units.NotLocated, match="2 placed buildings are not among"):
+        units.facts(located, placed({"a1", "b1", "o1"}, set()), source="s", ingested_at=AT)
+
+
+def test_the_reference_digest_follows_the_buildings_and_the_admin_areas():
+    digest = units.reference_digest(buildings(), admin())
+    shuffled = buildings().iloc[::-1].reset_index(drop=True)
+    assert units.reference_digest(shuffled, admin()) == digest  # the order does not count
+    assert units.reference_digest(buildings().iloc[:5], admin()) != digest  # a building less
+    shifted = buildings()
+    shifted.loc[0, "geometry"] = box(0.2, 0.2, 0.2002, 0.2002)  # a1 redrawn, its id kept
+    assert units.reference_digest(shifted, admin()) != digest
+    moved = admin()
+    moved.loc[1, "geometry"] = box(1, 0, 2.5, 1)  # B now holds o1's neighbourhood
+    assert units.reference_digest(buildings(), moved) != digest
+    renamed = admin()
+    renamed.loc[0, "adm1_name"] = "Unit A, renamed"
+    assert units.reference_digest(buildings(), renamed) != digest

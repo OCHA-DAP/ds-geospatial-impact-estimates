@@ -19,6 +19,7 @@ value, ingested_at. The area metrics gold also has are not computed here.
 
 from __future__ import annotations
 
+import hashlib
 import re
 
 import geopandas as gpd
@@ -52,6 +53,30 @@ COLUMNS = [
 _ADMIN = re.compile(r"^adm(\d)_(id|name)$")
 
 
+class NotLocated(ValueError):
+    """Placed buildings that the located set does not hold: it was made from another reference
+    set. An error of ours, never a reason to give a provider."""
+
+
+def _sorted_hashes(table: pd.DataFrame) -> bytes:
+    return np.sort(pd.util.hash_pandas_object(table, index=False).to_numpy()).tobytes()
+
+
+def reference_digest(buildings: gpd.GeoDataFrame, admin: gpd.GeoDataFrame) -> str:
+    """A digest of all that ``locate`` reads, in any row order: each building's id and extent,
+    and the admin areas' columns and shapes. A located set is reused only while it is unchanged.
+    Extents rather than shapes keep it quick on millions of buildings."""
+    west, south, east, north = shapely.bounds(buildings.geometry.to_numpy()).T
+    extents = pd.DataFrame(
+        {"id": buildings["id"].to_numpy(), "w": west, "s": south, "e": east, "n": north}
+    )
+    areas = pd.DataFrame(admin.drop(columns=admin.geometry.name)).astype(str)
+    areas["wkb"] = [shape.hex() for shape in shapely.to_wkb(admin.geometry.to_numpy())]
+    digest = hashlib.sha256(_sorted_hashes(extents))
+    digest.update(_sorted_hashes(areas))
+    return digest.hexdigest()
+
+
 def _levels(admin: pd.DataFrame) -> list[int]:
     found = {int(m.group(1)) for c in admin.columns if (m := _ADMIN.match(str(c)))}
     return sorted(found)
@@ -77,8 +102,15 @@ def locate(buildings: gpd.GeoDataFrame, admin: gpd.GeoDataFrame) -> pd.DataFrame
 def facts(
     located: pd.DataFrame, placed: Placed, *, source: str, ingested_at: pd.Timestamp
 ) -> pd.DataFrame:
-    """The delivery's facts per H3 cell and per admin unit, over every located building."""
+    """The delivery's facts per H3 cell and per admin unit, over every located building. Raises
+    NotLocated when a placed building is not among them, rather than count it as undamaged."""
     flags = placed.buildings.set_index("id")[["damaged", "analysed"]]
+    lost = int((~flags.index.isin(located["id"])).sum())
+    if lost:
+        raise NotLocated(
+            f"{lost} placed building{'s are' if lost > 1 else ' is'} not among the event's "
+            "located buildings: the located set was made from another reference set"
+        )
     rows = located.join(flags, on="id")
     rows["damaged"] = rows["damaged"].fillna(False).astype(bool)
     rows["analysed"] = rows["analysed"].fillna(False).astype(bool)

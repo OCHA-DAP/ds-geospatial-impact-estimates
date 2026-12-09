@@ -18,8 +18,9 @@ ZOOMS = (5, 15)  # from a region to a street, so the page opens on the whole del
 
 def preview_features(buildings: pd.DataFrame, located: pd.DataFrame) -> gpd.GeoDataFrame:
     """One point per building a row of the delivery landed on, at its centre, with ``id``,
-    ``damaged`` and ``analysed``. Buildings analysed only by the area file are not drawn: the
-    area is drawn as its outline instead, and it can hold millions of buildings."""
+    ``damaged``, ``analysed`` and ``mark`` (so that not assessed is drawn apart from not
+    damaged). Buildings analysed only by the area file are not drawn: the area is drawn as its
+    outline instead, and it can hold millions of buildings."""
     landed = buildings[buildings["matched"].astype(bool)]
     rows = landed.merge(located[["id", "lon", "lat"]], on="id", how="left")
     lost = int(rows["lon"].isna().sum())
@@ -29,7 +30,7 @@ def preview_features(buildings: pd.DataFrame, located: pd.DataFrame) -> gpd.GeoD
             "located buildings: the located set is not the one the delivery was placed on"
         )
     return gpd.GeoDataFrame(
-        rows[["id", "damaged", "analysed"]].reset_index(drop=True),
+        rows[["id", "damaged", "analysed", "mark"]].reset_index(drop=True),
         geometry=gpd.points_from_xy(rows["lon"], rows["lat"]),
         crs="EPSG:4326",
     )

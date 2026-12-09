@@ -43,8 +43,9 @@ class PlacementError(ValueError):
 
 @dataclass(frozen=True)
 class Placed:
-    # id, matched (a row of the delivery landed on it), damaged, analysed: every building that
-    # is matched or analysed
+    # id, matched (a row of the delivery landed on it), damaged, analysed, and mark (the winning
+    # mark of the rows that landed on it; empty for a building analysed by the area file only):
+    # every building that is matched or analysed
     buildings: pd.DataFrame
     rows_matched: dict[str, int]  # mark -> rows that found a building
     rows_unmatched: dict[str, int]  # mark -> rows that found none
@@ -87,10 +88,13 @@ def place(
     buildings: gpd.GeoDataFrame,
     *,
     analysed: str,
+    known_ids: set[str] | None = None,
 ) -> Placed:
     """Put the delivered rows (``normalise``'s table) on the reference buildings (``id`` and
     ``geometry``, EPSG:4326). ``area`` is the area file's polygons when ``analysed`` is
-    ``area_file``."""
+    ``area_file``. ``buildings`` may be only those near the delivery, for the joins by shape;
+    ``known_ids`` is then every id of the event's set, against which ids are matched and the
+    95% share is measured (by default, the ids of ``buildings``)."""
     if analysed not in ANALYSED_MODES:
         raise ValueError(f"analysed must be one of {', '.join(ANALYSED_MODES)}, not {analysed!r}")
     if analysed == "area_file" and area is None:
@@ -106,7 +110,7 @@ def place(
     method = None
     if has_id.any():
         ids = set(delivered.loc[has_id, "ref_id"])
-        known = set(buildings["id"])
+        known = set(buildings["id"]) if known_ids is None else known_ids
         share = len(ids & known) / len(ids)
         if share >= ID_MATCH_MIN:
             method = "ids"
@@ -177,6 +181,8 @@ def place(
             "analysed": [i in seen for i in ids],
         }
     )
+    by_rank = {rank: mark for mark, rank in RANK.items()}
+    table["mark"] = table["id"].map(best.map(by_rank))
     return Placed(
         buildings=table,
         rows_matched=dict(Counter(marks[is_matched])),

@@ -149,9 +149,27 @@ def normalise_command(spec: Path, file: Path, area: Path | None, out: Path) -> l
     return command + ["--out", str(out), "--in-this-process"]
 
 
+OUTPUTS = (  # every file normalise, process and preview write into the folder they are given
+    "delivered.parquet",
+    "area.parquet",
+    "stopped.json",
+    "buildings.parquet",
+    "facts.parquet",
+    "summary.json",
+    "index.html",
+    "preview.pmtiles",
+    "buildings.geojson",
+    "area.geojson",
+)
+
+
 def _normalise(spec: Path, file: Path, area: Path | None, out: Path, in_this_process: bool) -> int:
     """0: the marked rows are in `out`. 1: stopped, with the reason for the provider. 2: an error
-    of ours, not a reason to give anyone."""
+    of ours, not a reason to give anyone. Every command that writes into `out` starts here, so the
+    files of an earlier run are taken away first, by name: a run that stops leaves no numbers."""
+    if not in_this_process:
+        for name in OUTPUTS:
+            (out / name).unlink(missing_ok=True)
     if in_this_process:
         specification_ = json.loads(spec.read_text())
         out.mkdir(parents=True, exist_ok=True)
@@ -258,12 +276,34 @@ def _near(buildings: gpd.GeoDataFrame, shapes: gpd.GeoSeries) -> gpd.GeoDataFram
     return buildings.cx[west - pad : east + pad, south - pad : north + pad]
 
 
-def _located(buildings: gpd.GeoDataFrame, admin: gpd.GeoDataFrame, cache: Path) -> pd.DataFrame:
-    """Every building of the event with its H3 cell and admin units, kept in `cache`: the same
-    for every delivery of the event while its reference set is unchanged."""
+class LocatedMismatch(Exception):
+    """A located-buildings file named with --located was made from another reference set."""
+
+
+def _located(
+    buildings: gpd.GeoDataFrame, admin: gpd.GeoDataFrame, cache: Path, *, named: bool
+) -> pd.DataFrame:
+    """Every building of the event with its H3 cell and admin units, kept in `cache` with the
+    digest of the buildings and admin areas it was made from (units.reference_digest). A kept
+    set whose digest differs is made again, unless the file was named with --located (`named`):
+    a file somebody named is never overwritten, and that stops with LocatedMismatch instead."""
+    digest = units.reference_digest(buildings, admin)
     if cache.exists():
-        return pd.read_parquet(cache)
+        kept = pd.read_parquet(cache)
+        if kept.attrs.get("reference") == digest:
+            return kept
+        if named:
+            raise LocatedMismatch(
+                f"the located buildings at {cache} were made from another reference set than "
+                "the event's: name another file with --located, or leave the option out"
+            )
+        print(
+            f"The located buildings at {cache} were made from another reference set: making "
+            "them again",
+            file=sys.stderr,
+        )
     located = units.locate(buildings, admin)
+    located.attrs["reference"] = digest
     cache.parent.mkdir(parents=True, exist_ok=True)
     located.to_parquet(cache)
     return located
@@ -295,18 +335,26 @@ def _process(
                 "fetching a region is added with build step 3"
             )
         placed = place.place(
-            delivered, shapes_area, _near(buildings, shapes), analysed=spec["analysed"]["mode"]
+            delivered,
+            shapes_area,
+            _near(buildings, shapes),
+            analysed=spec["analysed"]["mode"],
+            known_ids=set(buildings["id"]),  # ids are matched against the whole set
         )
     except (reference.ReferenceMissing, place.PlacementError) as e:
         print(f"Could not be placed: {e}", file=sys.stderr)
         return 1
     cache = located or out.parent / f"located-{event.event_id}.parquet"
-    per_unit = units.facts(
-        _located(buildings, deepest, cache),
-        placed,
-        source=source,
-        ingested_at=pd.Timestamp.now("UTC"),
-    )
+    try:
+        per_unit = units.facts(
+            _located(buildings, deepest, cache, named=located is not None),
+            placed,
+            source=source,
+            ingested_at=pd.Timestamp.now("UTC"),
+        )
+    except (LocatedMismatch, units.NotLocated) as e:
+        print(f"Counting failed. This is an error, not a refusal: {e}", file=sys.stderr)
+        return 2
     placed.buildings.to_parquet(out / "buildings.parquet")
     per_unit.to_parquet(out / "facts.parquet")
     summary = {
@@ -326,6 +374,22 @@ def _process(
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
     print(json.dumps(summary))
     return 0
+
+
+LABELS = {"damaged": "damaged", "not_damaged": "not damaged", "not_assessed": "not assessed"}
+HOW = {"ids": "by their ids", "shapes": "by their shapes", "points": "by their points, within 20 m"}
+
+
+def _rows_line(summary: dict) -> str:
+    """How many of the delivery's rows found a building, how, and those that found none."""
+    matched, unmatched = summary["rows_matched"], summary["rows_unmatched"]
+    found = sum(matched.values())
+    line = f"{found:,} of {found + sum(unmatched.values()):,} rows found a building, "
+    line += f"{HOW[summary['method']]}."
+    if unmatched:
+        none = [f"{unmatched[mark]:,} {LABELS[mark]}" for mark in LABELS if mark in unmatched]
+        line += f" Rows that found none: {', '.join(none)}."
+    return line
 
 
 def _preview(out: Path, located: Path | None) -> int:
@@ -361,6 +425,8 @@ def _preview(out: Path, located: Path | None) -> int:
     for key, value in (
         ("__TITLE__", html.escape(f"{summary['source']}, {summary['event']}")),
         ("__SUMMARY__", html.escape(counts)),
+        ("__ROWS__", html.escape(_rows_line(summary))),
+        ("__NOTES__", "".join(f"<li>{html.escape(note)}</li>" for note in summary["notes"])),
         ("__BOUNDS__", json.dumps([[west, south], [east, north]])),
     ):
         page = page.replace(key, value)

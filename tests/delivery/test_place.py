@@ -77,6 +77,28 @@ def test_too_few_ids_without_shapes_stop_with_the_share():
         place.place(rows(*items), None, street(), analysed="not_stated")
 
 
+def test_ids_join_against_the_event_set_not_the_buildings_near_the_shapes():
+    # 18 rows with shapes and ids; 2 rows with ids only, whose buildings lie away from the shapes,
+    # so the buildings near the delivery hold 18 of the 20: the event's set holds all 20
+    whole = street(n=20)
+    near = whole.iloc[:18]
+    items = [("damaged", f"b{i:02}", at(i)) for i in range(18)]
+    items += [("damaged", "b18", None), ("damaged", "b19", None)]
+    placed = place.place(
+        rows(*items), None, near, analysed="not_stated", known_ids=set(whole["id"])
+    )
+    assert placed.method == "ids" and placed.notes == ()
+    assert flags(placed, "damaged") == set(whole["id"])
+    assert placed.rows_unmatched == {}
+
+
+def test_exactly_95_percent_of_ids_is_enough():
+    items = [("damaged", f"b{i:02}", None) for i in range(19)] + [("damaged", "x99", None)]
+    placed = place.place(rows(*items), None, street(n=19), analysed="not_stated")
+    assert placed.method == "ids"  # 19 of 20 distinct ids: 95%, not fewer
+    assert placed.rows_unmatched == {"damaged": 1}
+
+
 # Polygons
 
 
@@ -136,6 +158,21 @@ def test_damaged_wins_on_one_building():
     placed = place.place(delivered, None, street(), analysed="rows")
     assert flags(placed, "damaged") == {"b01"}
     assert flags(placed, "analysed") == {"b01", "b02"}
+
+
+def test_each_matched_building_carries_its_winning_mark():
+    delivered = rows(
+        ("not_damaged", None, at(1)),
+        ("damaged", None, at(1)),
+        ("not_assessed", None, at(2)),
+        ("not_damaged", None, at(2)),
+        ("not_assessed", None, at(3)),
+    )
+    whole = box(X0 - 5, Y0 - 5, X0 + 300, Y0 + 15)  # an area over every building
+    placed = place.place(delivered, area(whole), street(), analysed="area_file")
+    marks = placed.buildings.set_index("id")["mark"]
+    assert (marks["b01"], marks["b02"], marks["b03"]) == ("damaged", "not_damaged", "not_assessed")
+    assert marks.drop(["b01", "b02", "b03"]).isna().all()  # analysed by the area only
 
 
 # What was analysed

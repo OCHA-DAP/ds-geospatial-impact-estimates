@@ -153,8 +153,14 @@ def _one(source: str, conf: dict, settings, work: Path, rules: set[str], reading
     shapes = [delivered.geometry] + ([shapes_area.geometry] if shapes_area is not None else [])
     near = delivery._near(buildings, gpd.GeoSeries(pd.concat(shapes, ignore_index=True), crs=4326))
     with todays(rules):
-        placed = place.place(delivered, shapes_area, near, analysed=spec["analysed"]["mode"])
-    located = delivery._located(buildings, deepest, work / f"located-{EVENT}.parquet")
+        placed = place.place(
+            delivered,
+            shapes_area,
+            near,
+            analysed=spec["analysed"]["mode"],
+            known_ids=set(buildings["id"]),  # as `process` matches them
+        )
+    located = delivery._located(buildings, deepest, work / f"located-{EVENT}.parquet", named=False)
     facts = units.facts(located, placed, source=source, ingested_at=pd.Timestamp.now("UTC"))
     summary = {
         "event": EVENT,
