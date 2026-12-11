@@ -22,3 +22,12 @@ test("answers in a shape the page does not know are an error, never an empty cel
   assert.throws(() => answersWords(answers({ mode: "every_row" }, { mode: "somewhere" })), /states the analysed buildings in a way this page does not know: somewhere/);
   assert.throws(() => answersWords(null), /has no answers/);
 });
+
+test("a data contract reads the same way, and says that an area's file comes with each delivery", () => {
+  const { contractWords } = require("../../provider-site/form-spike/_delivery.js");
+  assert.equal(contractWords({ typed: {}, damage: { mode: "values", column: "damage_class", damaged: ["destroyed"], not_damaged: ["none"], not_assessed: [] }, analysed: { mode: "area_file" } }),
+    "Damage: in damage_class, destroyed = damaged; none = not damaged. Analysed: every building inside an area, whose file is linked with each delivery.");
+  assert.equal(contractWords({ typed: {}, damage: { mode: "every_row" }, analysed: { mode: "not_stated" } }),
+    "Damage: every row is a damaged building. Analysed: not known, so the map shows a count and no rate.");
+  assert.throws(() => contractWords({ typed: {} }), /this data contract has no answers/);
+});

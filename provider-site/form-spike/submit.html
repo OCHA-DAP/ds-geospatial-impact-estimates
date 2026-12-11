@@ -19,27 +19,34 @@ label.pick input { flex:none; }
 .inline select { width:auto; margin:0; } .inline input { width:8rem; margin:0; }
 .help.why { margin:calc(-1 * var(--hdx-space-1)) 0 var(--hdx-space-2); }
 #q3.off { opacity:.5; }
+/* what was agreed before a crisis, above the answers it filled in */
+.agreed { border-left:3px solid var(--hdx-primary-5); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:var(--hdx-space-4) 0 0; font-size:var(--hdx-fs-s); }
+.btn[hidden] { display:none; } /* the site's .btn sets a display, which would show a hidden button */
 .msg { margin:var(--hdx-space-1) 0 0; font-size:var(--hdx-fs-xs); }
 .msg.ok { color:var(--hdx-success-8); } .msg.warn { color:var(--hdx-warning-8); } .msg.bad { color:var(--hdx-error-7); }
-#msg .msg, #again .msg, #received .msg { font-size:var(--hdx-fs-s); margin:var(--hdx-space-3) 0 0; }
+#msg .msg, #again .msg, #agreed .msg, #received .msg { font-size:var(--hdx-fs-s); margin:var(--hdx-space-3) 0 0; }
 @media (max-width:640px) { .three { grid-template-columns:1fr; } }
 </style>
 </head><body><div class="wrap">
 <header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept · records go to a test folder</p>
-<h1>Submit a delivery</h1>
-<p>A link to your file on HDX and four answers. The answers say how to read the file: where the damage is, and which buildings were analysed.</p></header>
+<h1 id="title">Submit a delivery</h1>
+<p id="lead">A link to your file on HDX and four answers. The answers say how to read the file: where the damage is, and which buildings were analysed.</p></header>
 <main>
 <div id="session" class="auth">checking for a session …</div>
 <p class="topnav"><a href="/form-spike/dashboard.html">← Your organisation</a></p>
 <div id="again" aria-live="polite"></div>
 
 <form id="form" novalidate hidden>
+<div id="staff"></div>
+<div id="perdelivery">
 <label for="link">Link to your file on HDX</label>
 <input type="url" id="link" autocomplete="off" placeholder="https://data.humdata.org/dataset/…/resource/…">
 <div id="linkmsg" aria-live="polite"></div>
 
 <label class="q" for="event"><span class="n">1</span>Which event is this for?</label>
 <select id="event"><option value="" selected disabled>Choose the event</option></select>
+</div>
+<div id="agreed" aria-live="polite"></div>
 
 <label class="q" for="column"><span class="n">2</span>Which column holds the damage?</label>
 <input type="text" id="column" autocomplete="off" placeholder="the column's name, as it is in your file">
@@ -69,12 +76,12 @@ label.pick input { flex:none; }
 <label class="q"><span class="n">4</span>Which buildings were analysed?</label>
 <p class="help why">A rate is counted against this: “392 damaged of 4,100 analysed”.</p>
 <label class="pick"><input type="radio" name="analysed" value="rows"><span>The buildings in the file. It lists every building analysed, damaged or not.</span></label>
-<label class="pick"><input type="radio" name="analysed" value="area"><span>Every building inside an area. The area is a file in the same HDX dataset:</span></label>
-<div class="under"><input type="url" id="area" autocomplete="off" placeholder="link to the area file on HDX"><div id="areamsg" aria-live="polite"></div></div>
+<label class="pick"><input type="radio" name="analysed" value="area"><span id="areawords">Every building inside an area. The area is a file in the same HDX dataset:</span></label>
+<div class="under" id="areabox"><input type="url" id="area" autocomplete="off" placeholder="link to the area file on HDX"><div id="areamsg" aria-live="polite"></div></div>
 <label class="pick"><input type="radio" name="analysed" value="not_stated"><span>Neither is known. The map then shows a count of damaged buildings and no rate.</span></label>
 
 <div id="msg" aria-live="polite"></div>
-<p style="margin-top:1rem"><button class="btn" id="go" type="submit">Submit</button></p>
+<p style="margin-top:1rem"><button class="btn" id="go" type="submit">Submit</button> <button class="btn btn-2" id="remove" type="button" hidden>Remove the contract</button></p>
 </form>
 
 <div id="received" hidden aria-live="polite"></div>
@@ -184,10 +191,11 @@ function typed() {
   t.analysed = picked("analysed");
   return t;
 }
-function fill(t) {
-  for (const f of BOXES) if (f !== "when" && f !== "event") $(f).value = t[f] || "";
-  if (t.when) $("when").value = t.when;
-  if ([...$("event").options].some((o) => o.value === t.event)) $("event").value = t.event;
+// Put answers in the boxes named, and in the two choices.
+function fill(t, boxes = BOXES) {
+  for (const f of boxes) if (f !== "when" && f !== "event") $(f).value = t[f] || "";
+  if (boxes.includes("when") && t.when) $("when").value = t.when;
+  if (boxes.includes("event") && [...$("event").options].some((o) => o.value === t.event)) $("event").value = t.event;
   for (const name of ["kind", "analysed"]) {
     const pick = document.querySelector(`input[name="${name}"][value="${t[name]}"]`);
     if (pick) pick.checked = true;
@@ -200,6 +208,7 @@ function fill(t) {
 let CORRECTS = null;
 $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (RECORDING) return record();
   $("go").disabled = true;
   try {
     await api("/api/submit", { ...typed(), ...(CORRECTS ? { from: CORRECTS } : {}) });
@@ -232,6 +241,59 @@ async function startCorrection(from) {
   note(d.review && d.review.status === "returned" ? "bad" : "", `${why}. Correct what is wrong and submit again: the new delivery is saved as its correction.`);
 }
 
+// ---- the data contract: what was agreed with an organisation, before a crisis, about questions 2 to 4
+const CONTRACT_BOXES = ["column", "damaged", "not_damaged", "not_assessed", "when", "threshold"];
+
+// A new delivery starts from the contract. Its answers are checked like any others and can be
+// changed for this delivery. An area's link is not in a contract: each delivery gives its own.
+async function startFromContract() {
+  let got;
+  try { got = await api("/api/contract"); }
+  catch (e) { return $("agreed").replaceChildren(h("p", { class: "msg bad" }, `Your data contract could not be loaded (${e.message}). Answer questions 2 to 4 by hand, or reload the page.`)); }
+  if (!got.contract) return; // none was agreed: the questions are answered by hand
+  fill(got.contract.typed, CONTRACT_BOXES);
+  $("agreed").replaceChildren(h("div", { class: "agreed" }, h("b", null, "Filled in from your data contract. "),
+    `Questions 2 to 4 hold what was recorded with us on ${day(got.recorded_at)}. Check them against this file and change only what is different.`,
+    got.contract.typed.analysed === "area" ? " The link to this delivery's area file is still yours to give." : ""));
+}
+
+// ?contract=<an organisation's key>: this page is where a reviewer records that organisation's
+// contract. It becomes questions 2 to 4 alone: nothing that belongs to one delivery is asked.
+const RECORDING = param("contract");
+async function startRecording(s, box) {
+  document.title = "Data contract";
+  $("title").textContent = "Data contract";
+  $("lead").textContent = "What was agreed with this organisation before a crisis: which column holds the damage, what its values mean, and how the analysed buildings are given. Its deliveries start from these answers.";
+  let got;
+  try { got = await api(`/api/contract?organisation=${encodeURIComponent(RECORDING)}`); }
+  catch (e) { return box(e.status === 403 ? "not a reviewer" : "could not load the contract", "chip-warn", e.message); }
+  box("signed in", "chip-ok", h("b", null, s.email), ` · recording the data contract of ${got.organisation.name} · `, h("a", { href: "/form-spike/review.html" }, "back to the review queue"));
+  $("staff").replaceChildren(h("p", null, h("span", { class: "chip chip-info" }, "staff"), " Recorded by staff, with the partner. The partner sees it on their organisation page, and their form starts from it."));
+  for (const id of ["perdelivery", "areabox"]) $(id).hidden = true;
+  $("areawords").textContent = "Every building inside an area. Each delivery gives the link to its area file.";
+  $("go").textContent = "Save the data contract";
+  $("form").hidden = false;
+  if (!got.contract) return;
+  fill(got.contract.typed, CONTRACT_BOXES);
+  $("remove").hidden = false;
+  say("", `Recorded on ${day(got.recorded_at)} by ${got.recorded_by}.`);
+}
+async function record() {
+  const t = typed();
+  $("go").disabled = true;
+  try { await api("/api/contract", { organisation: RECORDING, ...Object.fromEntries([...CONTRACT_BOXES, "kind", "analysed"].map((f) => [f, t[f]])) }); }
+  catch (e) { return say("bad", e.status === 400 ? e.message : `Not saved: ${e.message}`); }
+  finally { $("go").disabled = false; }
+  $("remove").hidden = false;
+  say("ok", "Saved. This organisation's deliveries now start from these answers.");
+}
+$("remove").addEventListener("click", async () => {
+  try { await api("/api/contract", { organisation: RECORDING, remove: true }); }
+  catch (e) { return say("bad", `Not removed: ${e.message}`); }
+  $("remove").hidden = true;
+  say("ok", "Removed. This organisation answers the four questions with each delivery again.");
+});
+
 async function start() {
   const box = (chip, kind, ...rest) => $("session").replaceChildren(h("span", { class: `chip ${kind}` }, chip), " ", ...rest);
   let s;
@@ -240,6 +302,7 @@ async function start() {
   if (!s.email) return location.replace("/form-spike/providers.html?signin=1");
   if (s.org_error) return box("registry unreachable", "chip-warn", `Signed in as ${s.email}, but the organisation could not be looked up: ${s.org_error}. Nothing can be submitted until the lookup works; this is not "unregistered".`);
   if (!s.org) return location.replace("/form-spike/providers.html?signin=1"); // signed in means registered; anything else goes back to the door
+  if (RECORDING) return startRecording(s, box);
   box("signed in", "chip-ok", h("b", null, s.email), ` · submitting for ${s.org.name} · `, h("a", { href: "/api/logout" }, "sign out"));
   $("form").hidden = false;
   // the events that take deliveries, from the event registry
@@ -250,7 +313,9 @@ async function start() {
     $("go").disabled = true;
     return;
   }
+  // a delivery that came back starts from its own answers; a new one from the data contract, if there is one
   if (param("from")) await startCorrection(param("from"));
+  else await startFromContract();
 }
 start();
 </script>

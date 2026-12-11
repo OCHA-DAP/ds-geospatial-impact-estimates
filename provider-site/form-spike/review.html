@@ -9,7 +9,7 @@
 /* A wide table: this page is wider than the forms, and the table scrolls inside itself on a narrow screen. */
 .wrap { max-width:1280px; } #queue { overflow-x:auto; }
 .filter { display:flex; gap:10px; align-items:center; margin:0 0 1rem; } .filter label { margin:0; } .filter select { width:auto; min-width:16rem; }
-table.queue td { font-size:13px; } table.queue th { white-space:nowrap; } table.queue a { color:var(--hdx-primary-6); }
+table.queue td, table.contracts td { font-size:13px; } table.contracts a { color:var(--hdx-primary-6); } table.queue th { white-space:nowrap; } table.queue a { color:var(--hdx-primary-6); }
 .decide { display:flex; flex-direction:column; gap:6px; min-width:13rem; } .decide textarea { min-height:2.6rem; font-size:13px; } .decide .row { display:flex; gap:6px; flex-wrap:wrap; } .decide .btn { margin:0; font-size:13px; padding:5px 12px; height:auto; }
 .history { margin:4px 0 0; padding:0; list-style:none; font-size:12px; color:var(--hdx-neutral-7); } .history li { margin:0 0 2px; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
@@ -25,6 +25,12 @@ table.queue td { font-size:13px; } table.queue th { white-space:nowrap; } table.
 <div id="body" hidden>
 <div class="filter"><label for="event">Event</label><select id="event"><option value="">All events</option></select><span class="muted" id="count"></span></div>
 <div id="queue">loading …</div>
+
+<div id="contractsbox">
+<h2>Data contracts</h2>
+<p class="help">What was agreed with an organisation, before a crisis, about questions 2 to 4 of the form: which column holds the damage, what its values mean, and how the analysed buildings are given. Optional: an organisation without one answers the four questions with each delivery.</p>
+<div id="contracts">loading …</div>
+</div>
 </div>
 </main></div>
 <script src="/form-spike/_delivery.js"></script>
@@ -72,6 +78,21 @@ function render() {
   if (!shown.length) { $("queue").innerHTML = '<div class="empty">No deliveries for this event.</div>'; return; }
   $("queue").innerHTML = `<table class="queue"><thead><tr><th>Submitted</th><th>Organisation</th><th>Event</th><th>Delivery</th><th>Review</th><th>Decision</th></tr></thead><tbody>${shown.map(([r, i]) => rowHtml(r, i)).join("")}</tbody></table>`;
 }
+// Every organisation with its data contract, or none, and the page where one is recorded.
+async function renderContracts() {
+  const d = await api("/api/contract?all=1");
+  if (!d.ok) { $("contracts").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the data contracts</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
+  if (!d.organisations.length) { $("contracts").innerHTML = '<div class="empty">No organisation is registered yet.</div>'; return; }
+  const rows = d.organisations.map((o) => {
+    let cell = '<span class="muted">none</span>';
+    if (o.contract) {
+      try { cell = `${esc(contractWords(o.contract))}<br><span class="muted">recorded ${esc(fmtDate(o.recorded_at))} by ${esc(o.recorded_by || "")}</span>`; }
+      catch (e) { cell = `<span class="chip chip-warn">unreadable</span> ${esc(e.message)}`; } // said in the row, not hidden
+    }
+    return `<tr><td>${esc(o.organisation.name)}<br><span class="muted">${esc(o.slug)}</span></td><td>${cell}</td><td><a href="/form-spike/submit.html?contract=${encodeURIComponent(o.slug)}">${o.contract ? "Change" : "Record one"}</a></td></tr>`;
+  }).join("");
+  $("contracts").innerHTML = `<table class="contracts"><thead><tr><th>Organisation</th><th>Data contract</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+}
 async function decide(i, status) {
   const r = ROWS[i], note = $(`note-${i}`).value.trim();
   $(`msg-${i}`).textContent = "saving …";
@@ -89,7 +110,8 @@ $("event").addEventListener("change", render);
   $("session").innerHTML = `<span class="chip chip-ok">signed in</span> <b>${esc(s.email)}</b>${s.name ? ` (${esc(s.name)})` : ""} · <a href="/api/logout">sign out</a>`;
   const d = await api("/api/review");
   $("body").hidden = false;
-  if (d.status === 403) { $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">not a reviewer</span> ${esc(d.message || "")} Reviewers are named by the team.</div>`; return; }
+  if (d.status === 403) { $("contractsbox").hidden = true; $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">not a reviewer</span> ${esc(d.message || "")} Reviewers are named by the team.</div>`; return; }
+  renderContracts(); // its own request: it shows even when the queue could not be loaded
   if (!d.ok) { $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the queue</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
   ROWS = d.deliveries;
   for (const ev of [...new Set(ROWS.map((r) => r.event).filter(Boolean))].sort()) $("event").insertAdjacentHTML("beforeend", `<option value="${esc(ev)}">${esc(ev)}</option>`);
