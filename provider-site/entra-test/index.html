@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Access test · Entra ID access test</title>
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+<link rel="stylesheet" href="/entra-test/test.css">
+</head><body>
+<p class="band" style="background:var(--hdx-neutral-7)">Test index</p>
+<div class="wrap">
+<header class="hero"><p class="eyebrow">Entra ID access test · not part of the app</p>
+<h1>Access test</h1></header>
+<main>
+<div id="me" class="auth">checking sign-in …</div>
+<p>Each page below is open to a different group of people. Open each one and check that you get in only where you should.</p>
+<table>
+<thead><tr><th>Page</th><th>Who gets in</th></tr></thead>
+<tbody>
+<tr><td><a href="/entra-test/admin/">Admins page</a></td><td>People in the admins group</td></tr>
+<tr><td><a href="/entra-test/team/">Team page</a></td><td>People in the admins group or the members group</td></tr>
+<tr><td><a href="/entra-test/public/">Public page</a></td><td>Anyone. No sign-in.</td></tr>
+</tbody></table>
+<h2>What you will see</h2>
+<table class="legend"><tbody>
+<tr><td><span class="swatch" style="background:var(--hdx-neutral-4)"></span>Grey stripes, lock</td><td><strong>Gate page.</strong> The server sends it in place of a page you may not open yet: "Sign-in required" (not signed in) or "No access" (signed in, wrong group). The address bar still shows the page you asked for, but nothing from that page reaches your browser.</td></tr>
+<tr><td><span class="swatch" style="background:var(--hdx-primary-7)"></span><span class="swatch" style="background:var(--hdx-success-7)"></span><span class="swatch" style="background:var(--hdx-warning-4)"></span>Coloured banner</td><td><strong>Content page.</strong> The real page. Blue: admins page. Green: team page. Orange: public page.</td></tr>
+</tbody></table>
+<p class="muted">Only people in the two groups can sign in at all. Anyone else is stopped at the Microsoft sign-in page.</p>
+</main></div>
+<script src="/entra-test/me.js"></script>
+</body></html>
