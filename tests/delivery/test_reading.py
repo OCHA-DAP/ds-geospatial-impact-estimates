@@ -196,3 +196,62 @@ def test_a_reading_of_a_file_with_an_infinite_value_is_still_strict_json(make, f
     json.dumps(r, allow_nan=False)  # raises on Infinity or NaN, which JSON does not have
     column = next(c for c in r["layers"][0]["columns"] if c["name"] == "damage_score")
     assert column["range"] == [0.0, pytest.approx(58 / 60)]
+
+
+# --- Parquet -----------------------------------------------------------------------------------
+
+
+def test_parquet_column_types_a_csv_never_has_give_a_strict_json_reading(make, fake_hdx, events):
+    link, lookup, download = fake_hdx({"odd.parquet": make.odd_parquet("odd.parquet")})
+    r = read(link, lookup, download, events)
+    json.dumps(r, allow_nan=False)
+    assert r["refused"] is None and r["layers"][0]["kind"] == "points"
+    col = {c["name"]: c for c in r["layers"][0]["columns"]}
+    assert {"blob", "tags", "where", "seen"} <= set(col)  # listed, as text
+    assert col["damage_score"]["range"] == [0.0, 0.29]  # decimals are numbers: a threshold fits
+    assert col["grade"]["values"] == {"destroyed": 15, "damaged": 15}  # no category without rows
+
+
+def test_a_geoparquet_delivery_is_read_and_proposed_like_the_same_geopackage(
+    make, fake_hdx, events
+):
+    gpkg = make.buildings("buildings.gpkg", n=60, columns={"damaged": [0, 1] * 30})
+    readings = []
+    for name, path in (
+        ("buildings.gpkg", gpkg),
+        ("buildings.parquet", make.geoparquet("buildings.parquet", gpkg)),
+    ):
+        link, lookup, download = fake_hdx({name: path})
+        readings.append(read(link, lookup, download, events))
+    as_gpkg, as_parquet = readings
+    assert as_parquet["proposals"] == as_gpkg["proposals"]
+    assert as_parquet["layers"][0].pop("driver") == "Parquet"
+    as_gpkg["layers"][0].pop("driver")
+    assert as_parquet["layers"] == as_gpkg["layers"]
+
+
+def test_a_bad_parquet_area_file_beside_a_good_product_is_skipped_with_its_reason(
+    make, fake_hdx, events
+):
+    link, lookup, download = fake_hdx(
+        {
+            "buildings.gpkg": make.buildings("buildings.gpkg"),
+            "aoi.parquet": make.points_geoparquet("aoi.parquet", "[1]"),
+        }
+    )
+    r = read(link, lookup, download, events)
+    assert r["refused"] is None and r["layers"][0]["kind"] == "building_polygons"
+    assert r["proposals"]["analysed"]["skipped"] == [
+        {"name": "aoi.parquet", "reason": "its GeoParquet metadata is not a JSON object"}
+    ]
+
+
+def test_a_geoparquet_area_file_beside_the_product_is_proposed(make, fake_hdx, events):
+    link, lookup, download = fake_hdx(
+        {
+            "buildings.gpkg": make.buildings("buildings.gpkg"),
+            "aoi.parquet": make.geoparquet("aoi.parquet", make.area("_aoi.geojson")),
+        }
+    )
+    a = read(link, lookup, download, events)["proposals"]["analysed"]
+    assert a["area_file"] is not None and a["area_file"]["name"] == "aoi.parquet"

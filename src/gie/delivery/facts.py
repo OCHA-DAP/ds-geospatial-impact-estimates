@@ -12,17 +12,28 @@ and districts.
 
 from __future__ import annotations
 
+import contextlib
 import io
+import json
 import re
 import zipfile
 import zlib
+import zoneinfo
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pyogrio
+import shapely
+from pyproj import CRS
+from pyproj.exceptions import CRSError
+from shapely.errors import GEOSException
 
 from gie.delivery import hdx
 from gie.delivery.text import value_text
@@ -34,6 +45,7 @@ CELL_TOLERANCE = 0.05  # a shape within 5% of the median area counts as "the sam
 CELL_SHARE = 0.8  # cells when at least this share of the shapes is the same size
 CELL_MIN_ROWS = 20
 FEW_VALUES = 12  # a column with at most this many distinct values lists them
+MAX_VALUE_CHARS = 200  # ...and only when each of them is at most this long
 ID_LIKE = re.compile(
     r"^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})$", re.I
 )
@@ -61,9 +73,35 @@ GEOJSON_TYPE = re.compile(
 TABLE = {".csv"}
 RASTER = {".tif", ".tiff"}
 SEPARATORS = (",", ";", "\t", "|")
+# Parquet is read with pyarrow and never by GDAL (GDAL here has no Parquet driver). A Parquet
+# file starts and ends with PAR1; one whose footer is encrypted ends with PARE instead.
+PARQUET = {".parquet"}
+PARQUET_MAGIC = b"PAR1"
+# A few kilobytes of Parquet can unpack to gigabytes, and its footer states encoded sizes only,
+# so the rows are decoded a batch at a time and refused once they pass this many bytes.
+MAX_DECODED_BYTES = hdx.MAX_BYTES
+PARQUET_BATCH_ROWS = 8192
+# GeoParquet's "geo" metadata is checked here before anything uses it. A coordinate system in
+# it is nested about 8 deep.
+GEO_MAX_BYTES = 2**20
+GEO_MAX_DEPTH = 32
+DAMAGED = "could not be read: the Parquet file is damaged or incomplete"
+UNSUPPORTED = (
+    "could not be read: it uses a Parquet feature this reader does not have, such as a "
+    "compression method"
+)
+NOT_ITS_TYPE = (
+    "could not be read: a column holds values that do not fit its type, such as text that is "
+    "not valid UTF-8 or a time of day past 24 hours"
+)
+OUT_OF_RANGE = (
+    "could not be read: a column holds a value that cannot be converted, such as a date after "
+    "the year 9999"
+)
+NESTED = "its GeoParquet metadata is nested too deeply"
 # A shapefile is several files; GDAL reads these beside the .shp. The size guard on zip members
-# covers what gets parsed (vector, table, these). An image is only recognised by its first bytes,
-# and a legitimate one is often larger than the guard once unpacked.
+# covers what gets parsed (vector, table, Parquet, these). An image is only recognised by its
+# first bytes, and a legitimate one is often larger than the guard once unpacked.
 SHAPEFILE_PARTS = {".shx", ".dbf", ".prj", ".cpg", ".qix", ".sbn", ".sbx"}
 TIFF_FIRST_BYTES = (b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")  # TIFF and BigTIFF
 # What a zip can raise when one member cannot be unpacked: a password, a compression method
@@ -146,13 +184,14 @@ def profile(table: pd.DataFrame) -> tuple[Column, ...]:
         counts = as_text.value_counts()
         distinct = int(counts.size)
         few = distinct <= FEW_VALUES
+        listed = few and all(len(str(k)) <= MAX_VALUE_CHARS for k in counts.index)
         columns.append(
             Column(
                 name=str(name),
                 dtype=str(series.dtype),
                 missing=int(len(series) - len(present)),
                 distinct=distinct,
-                values={str(k): int(v) for k, v in counts.items()} if few else None,
+                values={str(k): int(v) for k, v in counts.items()} if listed else None,
                 range=_range(present) if numeric and not few else None,
                 unique=len(series) > 0 and len(present) == len(series) and distinct == len(series),
                 id_like_share=0.0
@@ -342,6 +381,213 @@ def _read_table(data: bytes, name: str) -> tuple[Layer, ...]:
     return (_table_layer(table, name, "CSV"),)
 
 
+def _as_a_csv_gives_them(table: pd.DataFrame) -> pd.DataFrame:
+    """Parquet columns as a CSV's would be: a category column becomes its values (pandas would
+    list categories that no row has), and decimals become numbers (so a score can take a
+    threshold). ``profile`` lists every other type a CSV never has (bytes, lists, records,
+    times with a time zone) as text."""
+    for name in table.columns:
+        series = table[name]
+        if isinstance(series.dtype, pd.CategoricalDtype):
+            table[name] = np.asarray(series)
+        elif series.dtype == object and pd.api.types.infer_dtype(series, skipna=True) == "decimal":
+            table[name] = series.astype("float64")
+    return table
+
+
+def _refuse_shapes_without_metadata(table: pd.DataFrame) -> None:
+    """A plain Parquet file whose column of bytes holds shapes (WKB) states no coordinate system,
+    so its shapes cannot be placed. Say that, rather than call the file a table."""
+    for name in table.columns:
+        if table[name].dtype != object:
+            continue
+        values = table[name].dropna()
+        if not len(values) or pd.api.types.infer_dtype(values, skipna=True) != "bytes":
+            continue
+        sample = shapely.from_wkb(values.head(5).to_numpy(), on_invalid="ignore")
+        if all(shape is not None for shape in sample):
+            raise UnreadableFile(
+                f"the column {name} holds shapes, but the file has no GeoParquet 'geo' metadata, "
+                "so it states no coordinate system and its shapes cannot be placed on a map. "
+                "Save it as GeoParquet or as a GeoPackage"
+            )
+
+
+@contextlib.contextmanager
+def _decoding():
+    """A failure pyarrow reports about the file's own bytes becomes a refusal, with a plain
+    reason. A failure of this machine is raised: an OSError that carries an errno (the disk, not
+    the file; the file is handed to pyarrow as a Python file, so the errno survives) or running
+    out of memory, which is not caught at all."""
+    try:
+        yield
+    except OSError as e:
+        if e.errno is not None:
+            raise
+        raise UnreadableFile(DAMAGED) from e
+    except pa.ArrowNotImplementedError as e:
+        raise UnreadableFile(UNSUPPORTED) from e
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as e:
+        raise UnreadableFile(DAMAGED) from e
+
+
+def _forget_pandas_extension_types() -> None:
+    """pandas registers two Arrow extension types, period and interval, that rebuild themselves
+    from metadata in the file, and a provider's metadata can crash them. Without them, such a
+    column reads as the values stored in it."""
+    import pandas.core.arrays.arrow.extension_types  # noqa: F401  (registers them, once)
+
+    for name in ("pandas.period", "pandas.interval"):
+        with contextlib.suppress(KeyError):  # forgotten already
+            pa.unregister_extension_type(name)
+
+
+def _depth(value: object) -> int:
+    """How deeply a parsed JSON value nests, counted without recursion."""
+    deepest, stack = 0, [(value, 1)]
+    while stack:
+        item, depth = stack.pop()
+        deepest = max(deepest, depth)
+        if isinstance(item, dict):
+            stack += [(v, depth + 1) for v in item.values()]
+        elif isinstance(item, list):
+            stack += [(v, depth + 1) for v in item]
+    return deepest
+
+
+def _geo(schema: pa.Schema) -> tuple[str, CRS]:
+    """The column that holds the shapes and their coordinate system, from GeoParquet's "geo"
+    metadata. It is checked here because geopandas trusts it. Only WKB shapes are read."""
+    raw = schema.metadata[b"geo"]
+    if len(raw) > GEO_MAX_BYTES:
+        raise UnreadableFile(f"its GeoParquet metadata is larger than {GEO_MAX_BYTES:,} bytes")
+    try:
+        geo = json.loads(raw)
+    except RecursionError as e:
+        raise UnreadableFile(NESTED) from e
+    except ValueError as e:  # not JSON, or not UTF-8
+        raise UnreadableFile("its GeoParquet metadata is not valid JSON") from e
+    if _depth(geo) > GEO_MAX_DEPTH:
+        raise UnreadableFile(NESTED)
+    if not isinstance(geo, dict):
+        raise UnreadableFile("its GeoParquet metadata is not a JSON object")
+    column = geo.get("primary_column")
+    if not isinstance(column, str) or column not in schema.names:
+        raise UnreadableFile(
+            "its GeoParquet metadata does not name a column of the file as the one with the shapes"
+        )
+    about = geo.get("columns")
+    about = about.get(column) if isinstance(about, dict) else None
+    if not isinstance(about, dict):
+        raise UnreadableFile(f"its GeoParquet metadata does not describe the column {column}")
+    encoding = about.get("encoding")
+    if not (isinstance(encoding, str) and encoding.upper() == "WKB"):
+        raise UnreadableFile(
+            f"the shapes are stored in the encoding {str(encoding)[:40]!r}, which this reader "
+            "does not read yet: store them as WKB, GeoParquet's usual encoding"
+        )
+    stored = schema.field(column).type
+    if not (
+        pa.types.is_binary(stored)
+        or pa.types.is_large_binary(stored)
+        or pa.types.is_binary_view(stored)
+    ):
+        raise UnreadableFile(
+            f"the column {column} is said to hold shapes as WKB, but it holds {stored} values"
+        )
+    if "crs" not in about:  # GeoParquet: no "crs" means longitude and latitude in degrees
+        return column, CRS.from_user_input("OGC:CRS84")
+    if about["crs"] is None:
+        raise UnreadableFile(
+            "the file states no coordinate system, so its shapes cannot be placed on a map"
+        )
+    try:
+        return column, CRS.from_user_input(about["crs"])
+    except CRSError as e:
+        raise UnreadableFile("the coordinate system the file states cannot be understood") from e
+
+
+def _decoded(file: pq.ParquetFile, max_decoded_bytes: int) -> pa.Table:
+    """The file's rows, decoded a batch at a time and refused as soon as they pass the budget."""
+    batches, total = [], 0
+    for batch in file.iter_batches(batch_size=PARQUET_BATCH_ROWS):
+        total += batch.get_total_buffer_size()
+        if total > max_decoded_bytes:
+            raise UnreadableFile(
+                f"the file unpacks to more than {max_decoded_bytes / 2**20:,.0f} MB of data"
+            )
+        batches.append(batch)
+    return pa.Table.from_batches(batches) if batches else file.schema_arrow.empty_table()
+
+
+def _frame(table: pa.Table) -> pd.DataFrame:
+    """The table in pandas. The file's "pandas" metadata is the provider's, and pandas trusts
+    it, so it is never applied."""
+    try:
+        table.validate(full=True)
+    except pa.ArrowInvalid as e:
+        raise UnreadableFile(NOT_ITS_TYPE) from e
+    try:
+        return table.to_pandas(ignore_metadata=True)
+    except zoneinfo.ZoneInfoNotFoundError as e:
+        if not zoneinfo.available_timezones():  # no time-zone database here: this machine's fault
+            raise
+        raise UnreadableFile(
+            "could not be read: a column states a time zone that does not exist"
+        ) from e
+    except ValueError as e:  # Python's dates and times stop at the year 9999
+        raise UnreadableFile(OUT_OF_RANGE) from e
+
+
+def _read_parquet(handle: BinaryIO, name: str, max_decoded_bytes: int) -> tuple[Layer, ...]:
+    """A Parquet file, read with pyarrow from an open file. With GeoParquet's "geo" metadata its
+    shapes take the path every vector layer takes; without it, the file is a table, read like a
+    CSV. The rows are decoded only after the footer and the metadata have been checked."""
+    head = handle.read(4)
+    size = handle.seek(0, io.SEEK_END)
+    handle.seek(max(size - 4, 0))
+    tail = handle.read(4)
+    handle.seek(0)
+    if not head.startswith(PARQUET_MAGIC):
+        raise UnreadableFile(f"{name} is named .parquet and does not start like such a file")
+    if tail.endswith(b"PARE"):
+        raise UnreadableFile(
+            f"{name} is an encrypted Parquet file: it cannot be read without its key"
+        )
+    if not tail.endswith(PARQUET_MAGIC):
+        raise UnreadableFile(
+            f"{name} is named .parquet and does not end like such a file: it may be cut short"
+        )
+    _forget_pandas_extension_types()
+    with _decoding():
+        file = pq.ParquetFile(handle)
+        schema = file.schema_arrow
+    repeated = [n for n, count in Counter(schema.names).items() if count > 1]
+    if repeated:
+        raise UnreadableFile(f"more than one column is named {', '.join(repeated)}")
+    geo = _geo(schema) if b"geo" in (schema.metadata or {}) else None
+    with _decoding():
+        table = _decoded(file, max_decoded_bytes)
+    frame = _as_a_csv_gives_them(_frame(table))
+    if geo is None:
+        _refuse_shapes_without_metadata(frame)
+        return (_table_layer(frame, name, "Parquet"),)
+    column, crs = geo
+    try:
+        shapes = shapely.from_wkb(frame.pop(column).to_numpy())
+    except GEOSException as e:
+        raise UnreadableFile(
+            f"the column {column} is said to hold shapes as WKB, and some are not WKB"
+        ) from e
+    shapes = gpd.GeoSeries(shapes, index=frame.index, crs=crs, name=column)
+    layer = _vector_layer(
+        gpd.GeoDataFrame(frame, geometry=shapes), PurePosixPath(name).stem, "Parquet"
+    )
+    if not layer.rows:
+        raise UnreadableFile("the file holds no rows")
+    return (layer,)
+
+
 def _raster(first_bytes: bytes, name: str) -> tuple[Layer, ...]:
     if first_bytes[:4] not in TIFF_FIRST_BYTES:
         raise UnreadableFile(f"{name} is named as a TIFF image and does not start like one")
@@ -355,7 +601,7 @@ def _is_mac_extra(member: str) -> bool:
     return "__MACOSX" in path.parts or path.name.startswith("._")
 
 
-def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
+def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[Layer, ...]:
     """The readable members of a zip, read in place. The zip is never unpacked."""
     try:
         archive = zipfile.ZipFile(path)
@@ -372,7 +618,8 @@ def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
                 raise UnreadableFile(f"the zip holds a member with an unsafe name: {m.filename!r}")
         members = [m for m in members if not _is_mac_extra(m.filename)]
         for m in members:
-            parsed = PurePosixPath(m.filename).suffix.lower() in VECTOR | TABLE | SHAPEFILE_PARTS
+            suffix = PurePosixPath(m.filename).suffix.lower()
+            parsed = suffix in VECTOR | TABLE | PARQUET | SHAPEFILE_PARTS
             if parsed and m.file_size > max_member_bytes:
                 raise UnreadableFile(
                     f"the zip holds a member larger than the {max_member_bytes} bytes "
@@ -383,17 +630,20 @@ def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
         for m in members:
             name = PurePosixPath(m.filename).name
             suffix = PurePosixPath(m.filename).suffix.lower()
-            if suffix not in VECTOR | TABLE | RASTER:
+            if suffix not in VECTOR | TABLE | PARQUET | RASTER:
                 continue
+            whole = suffix in TABLE | PARQUET
             try:  # only the unpacking is guarded here; what the bytes hold is judged below
                 with archive.open(m) as handle:
-                    data = handle.read() if suffix in TABLE else handle.read(FIRST_BYTES)
+                    data = handle.read() if whole else handle.read(FIRST_BYTES)
             except ZIP_MEMBER_ERRORS as e:
                 raise UnreadableFile(f"{name} could not be read from the zip: {e}") from e
             if suffix in VECTOR:
                 layers += _read_vector(f"/vsizip/{path}/{m.filename}", name, data)
             elif suffix in TABLE:
                 layers += _read_table(data, name)
+            elif suffix in PARQUET:
+                layers += _read_parquet(io.BytesIO(data), name, max_decoded_bytes)
             else:
                 layers += _raster(data, name)
         if not layers:
@@ -403,17 +653,25 @@ def _read_zip(path: Path, max_member_bytes: int) -> tuple[Layer, ...]:
         return tuple(layers)
 
 
-def read_file(path: Path, *, max_member_bytes: int = hdx.MAX_BYTES) -> tuple[Layer, ...]:
+def read_file(
+    path: Path,
+    *,
+    max_member_bytes: int = hdx.MAX_BYTES,
+    max_decoded_bytes: int = MAX_DECODED_BYTES,
+) -> tuple[Layer, ...]:
     """The layers of a local file, by its extension. Zips are read in place."""
     suffix = path.suffix.lower()
     if suffix == ".zip":
-        return _read_zip(path, max_member_bytes)
+        return _read_zip(path, max_member_bytes, max_decoded_bytes)
     if suffix in VECTOR:
         with open(path, "rb") as handle:
             head = handle.read(FIRST_BYTES)
         return _read_vector(str(path), path.name, head)
     if suffix in TABLE:
         return _read_table(path.read_bytes(), path.name)
+    if suffix in PARQUET:
+        with open(path, "rb") as handle:
+            return _read_parquet(handle, path.name, max_decoded_bytes)
     if suffix in RASTER:
         with open(path, "rb") as handle:
             return _raster(handle.read(4), path.name)
