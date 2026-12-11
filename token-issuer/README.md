@@ -92,7 +92,7 @@ Linux-Consumption-Python quirks (vendored deps + external run-from-package):
 ```bash
 cd token-issuer
 ./deploy.sh            # builds vendored package, uploads to blob, points the app at it, restarts
-./deploy-zip.sh        # same package via `config-zip` — no storage keys needed (see below)
+./deploy-zip.sh        # same package; storage key from the app's AzureWebJobsStorage setting, no listKeys (see below)
 ```
 
 `deploy.sh` needs `listKeys` on the runtime storage account `chd0tokenissuer`, which the

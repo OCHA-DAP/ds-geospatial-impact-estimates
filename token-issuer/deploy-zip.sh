@@ -40,9 +40,9 @@ uv pip install --target "$pkg/.python_packages/lib/site-packages" \
 echo "==> zip package (code + deps at root)"
 zip="$build/$BLOB"
 ( cd "$pkg" && zip -rq "$zip" . -x '*.pyc' '*/__pycache__/*' )
-# Ask unzip for the one root entry. A `unzip -l | grep -q` pipe fails under pipefail once
-# the listing outgrows the pipe buffer: grep stops reading at the match and unzip
-# dies of SIGPIPE (141), so a good zip was reported as missing it.
+# Ask unzip for the one root entry. The old `unzip -l | grep -q` pipe failed on a good
+# zip: grep -q exits at the first match, unzip is then killed by SIGPIPE on its next
+# write, and pipefail reports that as a failure.
 unzip -l "$zip" function_app.py >/dev/null 2>&1 || { echo "function_app.py missing from zip" >&2; exit 1; }
 
 echo "==> storage connection from the app's own AzureWebJobsStorage setting"
