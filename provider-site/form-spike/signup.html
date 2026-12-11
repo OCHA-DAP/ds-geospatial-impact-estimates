@@ -98,7 +98,7 @@ fetch("/api/session", { cache: "no-store" }).then(async (r) => { if (!r.ok) thro
   if (sess && sess.org) {
     editing = sess.org; const o = sess.org; $("title").textContent = "Edit your organisation"; $("lead").textContent = "Change the organisation's details. Members are managed on the organisation page.";
     $("pick").hidden = true; F.org_name.value = o.name; F.org_type.value = o.type; F.licence.value = o.licence; F.licence_url.value = o.licence_url || ""; F.public.value = o.public;
-    F.contact.value = sess.email; if (sess.name) F.contact_name.value = sess.name;
+    F.contact.value = sess.email; F.contact.readOnly = true; if (sess.name) F.contact_name.value = sess.name; // an organisation is edited under the address signed in with
     $("session").innerHTML = `<span class="chip chip-ok">signed in</span> <b>${esc(sess.email)}</b> · editing <b>${esc(o.name)}</b> · <a href="/form-spike/dashboard.html">back to the organisation page</a>`;
     apply(); return;
   }

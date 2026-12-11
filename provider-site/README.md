@@ -21,6 +21,10 @@ its members lets them in, or declines, on the organisation page (ADR-0053).
   organisation page, which says at its top how many are waiting.
 - A list of requests that is not shaped like one is an error on the page, never "nobody is
   waiting".
+- **Editing an organisation** (`api-spike/signup`, which also registers a new one) needs a
+  signed-in member, under the address they signed in with. A typed address proves nothing:
+  it cannot edit an organisation, add a member, or move a member of one organisation into
+  another.
 
 ## Submitting
 

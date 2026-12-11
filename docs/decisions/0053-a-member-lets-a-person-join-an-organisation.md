@@ -40,6 +40,16 @@ Option 2.
 * The organisation's record is written with a check on the version that was read, so a
   decision cannot overwrite another change made at the same moment.
 * At most 20 requests wait per organisation, because anyone can add one.
+* Registration is open to anyone too, and it had three ways around the same rule. They are
+  closed with it, because a typed address proves nothing and only a session does:
+  * An organisation that exists is edited only by one of its members, signed in. Typing its
+    name and a member's address used to be enough to rewrite its licence and whether it may be
+    shown publicly.
+  * It is edited under the address signed in with. A member used to be able to type another
+    address on the edit form, and that address became a member.
+  * An address that is a member of an organisation cannot be registered to a new one, whoever
+    types it. Only the organisation's first contact was protected, so anyone could move another
+    member into an organisation of their own making, and that member lost access to theirs.
 * Option 3 puts us between a partner and their own colleagues, and in a crisis we would be the
   delay. The members know who works with them. We do not.
 * Option 4 fails for partners on a shared mail domain, and many organisations use several.
@@ -67,5 +77,5 @@ Option 2.
 ## More Information
 
 `provider-site/README.md`, "Joining an organisation". The routes are
-`api-spike/join/index.js` and `api-spike/members/index.js`. The tests are
-`api-spike/test/join.test.js`.
+`api-spike/join/index.js`, `api-spike/members/index.js` and `api-spike/signup/index.js`. The
+tests are `api-spike/test/join.test.js` and `api-spike/test/signup.test.js`.

@@ -37,24 +37,35 @@ module.exports = lib.guarded(async function (context, req) {
   const { errs, org, contact, contact_name } = validate(body);
   if (errs.length) return lib.json(context, 400, { ok: false, message: "Cannot register: " + errs.join("; ") + ".", errors: errs });
 
-  // Ownership rules. An address belongs to one organisation: if it is already indexed to another
-  // slug, refuse. A slug already registered can be rewritten only by its contact or by a session
-  // that belongs to it.
+  // Ownership rules. This route is open to anyone, and a typed address proves nothing: only a
+  // session does. So it must not be a way to act on an organisation that exists, or on a person
+  // who belongs to one.
+  // 1. An address belongs to one organisation. One that is a member of another is refused,
+  //    whoever types it: otherwise anyone could move a member into an organisation of their own
+  //    making, and that member would no longer reach their own.
   const mine = await lib.getJson(lib.contactRel(contact));
   if (mine && mine.slug !== org.slug) {
     const theirs = await lib.getJson(lib.orgRel(mine.slug));
-    if (theirs && String(theirs.contact).toLowerCase() === contact) {
-      return lib.json(context, 409, { ok: false, message: `${contact} is already registered as the contact for "${theirs.organisation.name}". Sign in and edit that registration, or use another address for a second organisation.` });
+    if (theirs && lib.memberOf(theirs, contact)) {
+      return lib.json(context, 409, { ok: false, message: `${contact} is already a member of "${theirs.organisation.name}". Sign in and edit that registration, or use another address for a second organisation.` });
     }
   }
-  const existing = await lib.getJson(lib.orgRel(org.slug));
+  // 2. An organisation that exists is edited only by one of its members, signed in. Read with its
+  //    version: the write below replaces only what was read (api-spike/members writes it too).
+  const current = await lib.getJsonWithEtag(lib.orgRel(org.slug));
+  const existing = current ? current.value : null;
   const session = lib.sessionFrom(req);
   const sessionRec = session ? await lib.registryFor(session.email) : null;
-  const isMember = existing && (lib.memberOf(existing, contact) || (sessionRec && sessionRec.organisation.slug === org.slug));
+  const isMember = existing && sessionRec && sessionRec.organisation.slug === org.slug;
   if (existing && !isMember) {
-    // Someone else's organisation. Offer the join path instead of a dead end.
+    // Someone else's organisation, or a member who is not signed in. Offer the way in instead of a dead end.
     return lib.json(context, 409, { ok: false, joinable: true, slug: org.slug, organisation: existing.organisation.name,
-      message: `"${existing.organisation.name}" is already registered. Choose it in the list above and join it instead.` });
+      message: `"${existing.organisation.name}" is already registered. Choose it in the list above and ask to join it. If you are one of its members, sign in to edit it.` });
+  }
+  // 3. ... and under the address they signed in with. A colleague becomes a member by asking
+  //    (api-spike/join) and being let in (api-spike/members), never by being typed here.
+  if (existing && contact !== session.email.toLowerCase()) {
+    return lib.json(context, 400, { ok: false, message: `You are signed in as ${session.email}. An organisation is edited under the address you signed in with. A colleague joins by asking on the registration page.` });
   }
   if (lib.throttled(`signup:${contact}`) || lib.throttled(`signup-ip:${lib.clientIp(req)}`)) {
     return lib.json(context, 429, { ok: false, message: "One registration per minute. Try again shortly." });
@@ -62,12 +73,15 @@ module.exports = lib.guarded(async function (context, req) {
 
   const now = new Date().toISOString();
   const how = await lib.ensureSubscriber(contact, contact_name);
-  // Members: on create, the registrant; on update, the existing list with this contact's name refreshed.
+  // Members: on create, the registrant; on update, the list as it is, with this member's name refreshed.
   const members = existing ? lib.membersOf(existing).map((m) => (String(m.email).toLowerCase() === contact ? { ...m, name: contact_name } : m)) : [{ email: contact, name: contact_name, added_at: now, added_by: "registration" }];
-  if (!members.some((m) => String(m.email).toLowerCase() === contact)) members.push({ email: contact, name: contact_name, added_at: now, added_by: session ? session.email : "registration" });
   const record = { organisation: org, contact: existing ? existing.contact : contact, contact_name: existing ? existing.contact_name : contact_name, members,
     registered_at: existing ? existing.registered_at : now, updated_at: now };
-  const saved_to = await lib.putJson(lib.orgRel(org.slug), record);
+  // An edit replaces the version that was read; a registration creates and never overwrites.
+  if (!(await lib.putJsonIf(lib.orgRel(org.slug), record, current ? current.etag : null))) {
+    return lib.json(context, 409, { ok: false, message: `The record of ${org.name} changed at the same moment. Reload the page and try again. Nothing saved.` });
+  }
+  const saved_to = `${lib.BLOB_REL}/${lib.orgRel(org.slug)}`;
   await lib.putJson(lib.contactRel(contact), { email: contact, slug: org.slug, updated_at: now });
   const link = lib.linkFor(req, contact);
   await lib.sendLink(contact, link, `<b>${org.name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</b> is ${existing ? "updated" : "registered"} on the damage analysis platform. This link signs you in so you can submit.`);

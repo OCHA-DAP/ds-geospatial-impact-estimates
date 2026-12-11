@@ -307,7 +307,7 @@ function guarded(fn) {
     }
   };
 }
-module.exports = { LINK_TTL_S, SESSION_TTL_S, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
+module.exports = { LINK_TTL_S, SESSION_TTL_S, BLOB_REL, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
   findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
   REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
   JOIN_PREFIX, MAX_WAITING, joinRel, joinRequests,
