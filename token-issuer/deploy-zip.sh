@@ -40,7 +40,10 @@ uv pip install --target "$pkg/.python_packages/lib/site-packages" \
 echo "==> zip package (code + deps at root)"
 zip="$build/$BLOB"
 ( cd "$pkg" && zip -rq "$zip" . -x '*.pyc' '*/__pycache__/*' )
-unzip -l "$zip" | grep -q " function_app.py$" || { echo "function_app.py missing from zip" >&2; exit 1; }
+# Ask unzip for the one root entry. A `unzip -l | grep -q` pipe fails under pipefail once
+# the listing outgrows the pipe buffer: grep stops reading at the match and unzip
+# dies of SIGPIPE (141), so a good zip was reported as missing it.
+unzip -l "$zip" function_app.py >/dev/null 2>&1 || { echo "function_app.py missing from zip" >&2; exit 1; }
 
 echo "==> storage connection from the app's own AzureWebJobsStorage setting"
 CONN="$(az functionapp config appsettings list -g "$RG" -n "$APP" \
@@ -68,6 +71,6 @@ for i in $(seq 1 24); do
   code=$(curl -s -o /dev/null -w "%{http_code}" "https://$APP.azurewebsites.net/api/token?app=cems-flood-labels&tier=platinum")
   [ "$code" = "200" ] && break; sleep 10
 done
-for q in "satellite-viewer&tier=prod" "regional-forecasts&tier=assets" "cems-flood-labels&tier=platinum" "flood-labels&tier=platinum"; do
+for q in "satellite-viewer&tier=prod" "regional-forecasts&tier=assets" "cems-flood-labels&tier=platinum" "flood-labels&tier=platinum" "seas5-skill&tier=enso-slides"; do
   printf '%s -> ' "$q"; curl -s "https://$APP.azurewebsites.net/api/token?app=$q" | jq -c '{mode, platinum_dir}'
 done
