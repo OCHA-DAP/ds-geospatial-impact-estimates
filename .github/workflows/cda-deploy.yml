@@ -19,13 +19,16 @@ name: Deploy CDA submission app (provider side)
 
 on:
   workflow_dispatch: # redeploy the current trunk without a content change (smoke test)
+  # events.yaml is in both lists because the API carries a copy of it (api-spike/shared/events.json)
+  # and a test compares the two: a change to the registry runs that test, and fails here until
+  # the copy is updated.
   push:
     branches: [main]
-    paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
+    paths: ["provider-site/**", "api-spike/**", "events.yaml", ".github/workflows/cda-deploy.yml"]
   pull_request:
     types: [opened, synchronize, reopened, closed]
     branches: [main]
-    paths: ["provider-site/**", "api-spike/**", ".github/workflows/cda-deploy.yml"]
+    paths: ["provider-site/**", "api-spike/**", "events.yaml", ".github/workflows/cda-deploy.yml"]
 
 jobs:
   deploy:

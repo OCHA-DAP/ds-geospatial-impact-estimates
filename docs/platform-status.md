@@ -21,8 +21,11 @@ the viewer. That is the next piece of work, and it is larger than a script.
 
 - **Provider site**, live at https://cda-submission-test.unocha.org. A provider can register
   an organisation, sign in with a link sent to their address (no password), join an
-  organisation that already exists, submit a delivery as two HDX links (the product and its
-  analysed extent), see their organisation's deliveries, submit a newer version, and sign out.
+  organisation that already exists, submit a delivery as a link to its file on HDX and four
+  answers (the event, the damage column, what its values mean, which buildings were analysed:
+  ADR-0051), see their organisation's deliveries, correct a returned one, and sign out.
+- **Data contracts.** Optional. A reviewer records what was agreed with an organisation about
+  three of the four answers; that organisation's form then arrives filled in (ADR-0052).
 - **Rehearsed.** On 2026-12-02 ten Venezuela providers were played through all of that on the
   live site. One bug was found and fixed ([#185](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/185)).
 - **Stored.** Organisations, members and deliveries are JSON records on the team's
@@ -67,9 +70,9 @@ the viewer. That is the next piece of work, and it is larger than a script.
   fixed sources and Colombia with two. Only the Copernicus EMS chain accepts another event.
   The Venezuela common model stops unless all nine sources are present, so an event cannot
   fill source by source. Several sources are ingested from files on a laptop, not from the
-  HDX link in the submission. The form already captures how to read a product (format, damage
-  values, confidence), and the design intends that to replace the adapters. No code does that
-  yet. The findings and the options are on [#187](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/187).
+  HDX link in the submission. The form records how to read a product (the damage column, what
+  its values mean, which buildings were analysed), and the design intends that to replace the
+  adapters. Nothing on the site reads a delivery's file or checks its answers against it yet. The findings and the options are on [#187](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/187).
 - **Telling the provider.** A decision shows on the organisation page. No mail is sent.
 - **UN sign-in.** Requested from IT, not available yet. The emailed link is the interim route.
 
@@ -88,8 +91,9 @@ the viewer. That is the next piece of work, and it is larger than a script.
 - **Published data is behind working data.** The published event list, last written on
   2026-08-17, still calls both earthquakes active, and Colombia has unpublished changes.
   No viewer with event support reads published data now, so this waits for the next promote.
-- **The provider form's event list is a hand copy** of the event registry. A new event has
-  to be added in both places.
+- **The provider API's event list is a copy** of the event registry
+  (`api-spike/shared/events.json`). A new event has to be added in both places; a test fails
+  the provider site's deploy while they differ.
 - **Hostnames are temporary.** The provider site is on a test name and the viewer has none of
   its own. ADR-0045 lists what to change when they move.
 - **Token issuer.** It returned 503 once on 2026-12-02 ([#189](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/189)).

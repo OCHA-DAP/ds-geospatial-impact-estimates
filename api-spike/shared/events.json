@@ -1,0 +1,5 @@
+[
+  { "id": "20260624-ve-earthquake", "name": "Venezuela earthquake", "status": "closed" },
+  { "id": "20260810-co-earthquake", "name": "Colombia earthquake", "status": "closed" },
+  { "id": "20260624-ve-earthquake-rehearsal", "name": "Venezuela rehearsal", "status": "rehearsal" }
+]
