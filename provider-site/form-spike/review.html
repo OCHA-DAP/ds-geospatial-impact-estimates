@@ -28,7 +28,7 @@ table.queue td, table.contracts td { font-size:13px; } table.contracts a { color
 
 <div id="contractsbox">
 <h2>Data contracts</h2>
-<p class="help">What was agreed with an organisation, before a crisis, about questions 2 to 4 of the form: which column holds the damage, what its values mean, and how the analysed buildings are given. Optional: an organisation without one answers the four questions with each delivery.</p>
+<p class="help">An organisation's answers to questions 2 to 4 of the form: which column holds the damage, what its values mean, and how the analysed buildings are given. Optional: an organisation without one answers the four questions with each delivery. Its members save it on their organisation page. You can set it up or change it for them here; they are shown that the review team did, and can change it again.</p>
 <div id="contracts">loading …</div>
 </div>
 </div>
@@ -80,7 +80,7 @@ function render() {
   if (!shown.length) { $("queue").innerHTML = '<div class="empty">No deliveries for this event.</div>'; return; }
   $("queue").innerHTML = `<table class="queue"><thead><tr><th>Submitted</th><th>Organisation</th><th>Event</th><th>Delivery</th><th>Review</th><th>Decision</th></tr></thead><tbody>${shown.map(([r, i]) => rowHtml(r, i)).join("")}</tbody></table>`;
 }
-// Every organisation with its data contract, or none, and the page where one is recorded.
+// Every organisation with its data contract, or none, and the page where a reviewer saves one for it.
 async function renderContracts() {
   const d = await api("/api/contract?all=1");
   if (!d.ok) { $("contracts").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the data contracts</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
@@ -88,10 +88,10 @@ async function renderContracts() {
   const rows = d.organisations.map((o) => {
     let cell = '<span class="muted">none</span>';
     if (o.contract) {
-      try { cell = `${esc(contractWords(o.contract))}<br><span class="muted">recorded ${esc(fmtDate(o.recorded_at))} by ${esc(o.recorded_by || "")}</span>`; }
+      try { cell = `${esc(contractWords(o.contract))}<br><span class="muted">saved ${esc(fmtDate(o.recorded_at))} by ${esc(o.recorded_by || "")}</span>`; }
       catch (e) { cell = `<span class="chip chip-warn">unreadable</span> ${esc(e.message)}`; } // said in the row, not hidden
     }
-    return `<tr><td>${esc(o.organisation.name)}<br><span class="muted">${esc(o.slug)}</span></td><td>${cell}</td><td><a href="/form-spike/submit.html?contract=${encodeURIComponent(o.slug)}">${o.contract ? "Change" : "Record one"}</a></td></tr>`;
+    return `<tr><td>${esc(o.organisation.name)}<br><span class="muted">${esc(o.slug)}</span></td><td>${cell}</td><td><a href="/form-spike/submit.html?contract=${encodeURIComponent(o.slug)}">${o.contract ? "Change" : "Set up"}</a></td></tr>`;
   }).join("");
   $("contracts").innerHTML = `<table class="contracts"><thead><tr><th>Organisation</th><th>Data contract</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }

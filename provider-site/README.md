@@ -56,17 +56,28 @@ record holds only checked fields: `form.version` (2), `form.event`, `form.url`,
 
 ## Data contract
 
-Optional. A data contract is what was agreed with an organisation, before a crisis, about
-questions 2 to 4 of the form (ADR-0052). An organisation that has one finds its form filled in
-from it, with a note saying so, and can still change any answer for one delivery. An area's
-link is never part of a contract: each delivery gives its own.
+Optional. A data contract is an organisation's answers to questions 2 to 4 of the form, kept
+so that its deliveries start from them (ADR-0052, ADR-0054). An organisation that has one finds
+its form filled in from it, with a note saying so, and can still change any answer for one
+delivery. An area's link is never part of a contract: each delivery gives its own.
 
-- **Who records it:** a reviewer, from the list at the bottom of the review queue, which opens
-  `/form-spike/submit.html?contract=<organisation>`. A member reads only their own
-  organisation's contract, on their organisation page.
+- **Who saves it:** any member of the organisation, from the "Data contract" section of the
+  organisation page, which opens `/form-spike/submit.html?contract`. A reviewer saves any
+  organisation's, from the list at the bottom of the review queue
+  (`/form-spike/submit.html?contract=<organisation>`). A member is shown who saved it when
+  that was a colleague, and "the review team" otherwise.
 - **Where it is:** `_contracts/<organisation>.json` in the registry folder:
-  `{ organisation, contract, recorded_at, recorded_by }`. `contract` is null when it was
-  removed. A record that is not shaped like this is an error on every page, never "no contract".
+  `{ organisation, contract, version, recorded_at, recorded_by, recorded_as, earlier }`.
+  `contract` is null when it was removed. `version` counts the saves. `recorded_as` is
+  "member" or "review team", as the saver was at the time. `earlier` is what each save
+  replaced, the last twenty, oldest first; no page shows it. A record that is not shaped like
+  this is an error on every page, never "no contract", and is never saved over. It is read and
+  saved in `api-spike/shared/contracts.js`.
+- **Nobody saves over a change they have not seen.** A page sends `seen`, the version it is
+  showing (0 for none). If the contract has changed since, the save is refused with 409 and
+  says so. A write also replaces only the stored version it read, so two saves in the same
+  instant cannot both go through.
+- **Saving what is already there,** or removing where there is none, writes nothing.
 - `scripts/reset_poc_registry.sh --delete` removes the contracts with everything else.
 
 ## The delivery job's states
