@@ -146,7 +146,7 @@ function renderContract(d) {
   if (!d.contract) {
     // never set, or removed: the record of a removal says who removed it and when
     const none = when ? `<b>None.</b> It was removed on ${esc(when)}${esc(who)}.` : "<b>None yet.</b>";
-    $("contract").innerHTML = `<p>${none} It is optional: your answers to questions 2 to 4 of the form, kept so that a delivery needs only a link and the event.</p>
+    $("contract").innerHTML = `<p>${none} It is optional: your answers to questions 2 to 4 of the form, kept so that your deliveries start from them.</p>
       <div class="routes"><a class="btn btn-2" href="${page}">Set up a data contract</a><span>Before a crisis: answer the three questions once, on a page of their own.</span></div>
       <p class="or">Or go straight to "Submit a delivery" above, and answer them with the delivery.</p>`;
     return;

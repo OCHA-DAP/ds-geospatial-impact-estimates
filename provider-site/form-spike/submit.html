@@ -268,6 +268,7 @@ async function startFromContract() {
 // organisation's. ?contract=<another organisation's key> is a reviewer saving that one's.
 const RECORDING = new URLSearchParams(location.search).has("contract");
 let FOR = null; // the other organisation's key, when a reviewer saves it; null for one's own
+let SEEN = 0; // the version of the contract this page is showing, 0 for none. A save says it, so that it cannot go over a colleague's change unseen
 const theirs = () => (FOR ? { organisation: FOR } : {});
 const savedBy = (got) => (got.recorded_by ? ` by ${got.recorded_by}` : got.by_review_team ? " by the review team" : "");
 async function startRecording(s, box) {
@@ -282,6 +283,7 @@ async function startRecording(s, box) {
   box("signed in", "chip-ok", h("b", null, s.email), ` · the data contract of ${got.organisation.name} · `,
     FOR ? h("a", { href: "/form-spike/review.html" }, "back to the review queue") : h("a", { href: "/form-spike/dashboard.html" }, "back to your organisation page"));
   if (FOR) $("staff").replaceChildren(h("p", null, h("span", { class: "chip chip-info" }, "review team"), " You are changing this for the partner. They see it on their organisation page as saved by the review team, and can change it themselves."));
+  SEEN = got.version;
   for (const id of ["perdelivery", "areabox"]) $(id).hidden = true;
   $("areawords").textContent = "Every building inside an area. Each delivery gives the link to its area file.";
   $("go").textContent = "Save the data contract";
@@ -294,15 +296,21 @@ async function startRecording(s, box) {
 async function record() {
   const t = typed();
   $("go").disabled = true;
-  try { await api("/api/contract", { ...theirs(), ...Object.fromEntries([...CONTRACT_BOXES, "kind", "analysed"].map((f) => [f, t[f]])) }); }
+  let done;
+  try { done = await api("/api/contract", { ...theirs(), seen: SEEN, ...Object.fromEntries([...CONTRACT_BOXES, "kind", "analysed"].map((f) => [f, t[f]])) }); }
   catch (e) { return say("bad", e.status === 400 ? e.message : `Not saved: ${e.message}`); }
   finally { $("go").disabled = false; }
+  SEEN = done.version;
   $("remove").hidden = false;
   say("ok", `Saved. ${FOR ? "This" : "Your"} organisation's deliveries now start from these answers.`);
 }
 $("remove").addEventListener("click", async () => {
-  try { await api("/api/contract", { ...theirs(), remove: true }); }
+  $("remove").disabled = true;
+  let done;
+  try { done = await api("/api/contract", { ...theirs(), seen: SEEN, remove: true }); }
   catch (e) { return say("bad", `Not removed: ${e.message}`); }
+  finally { $("remove").disabled = false; }
+  SEEN = done.version;
   $("remove").hidden = true;
   say("ok", `Removed. ${FOR ? "This" : "Your"} organisation answers the four questions with each delivery again.`);
 });

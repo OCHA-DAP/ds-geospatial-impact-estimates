@@ -35,12 +35,20 @@ nothing more.
   session, never from the request.
 * A reviewer does the same for any organisation, from the review queue.
 * Both sides see who saved it and when. A member is shown a colleague's address, and "the
-  review team" when a reviewer saved it, not which reviewer.
+  review team" when a reviewer saved it, not which reviewer. The record says which of the two
+  the saver was at the time, so the answer does not change when someone later leaves.
 * What each save replaces is kept in the record, the last twenty versions. ADR-0052 kept only
   the latest. More people can change a contract now, so one changed by mistake has to be
-  recoverable. No page shows the earlier versions yet.
-* A save replaces only the version that was read. Two people saving at the same moment cannot
-  overwrite each other without being told.
+  recoverable. No page shows the earlier versions yet. Saving what is already there, or
+  removing where there is none, writes nothing and uses none of the twenty places.
+* Nobody saves over a change they have not seen. The record counts its versions. A page says
+  which version it is showing when it saves, and the save is refused if the contract has
+  changed since: two colleagues with the page open at the same time are the likely case, in a
+  training above all. Beneath that, a write replaces only the stored version it read, so two
+  saves in the same instant cannot both go through.
+* A record that is not a contract (its three parts, its eight answers as text, a known way of
+  stating the damage and the analysed buildings) is an error on every page and is never saved
+  over. Only someone with the storage can repair it.
 * This is safe to open because a contract decides nothing by itself. A delivery carries its
   own answers, and those are checked against its file and reviewed.
 * It rests on ADR-0053: the only members are people a member let in.

@@ -5,22 +5,25 @@ const { contractFrom, Refused } = require("../shared/answers");
 // holds the damage, what its values mean, how the analysed buildings are given). It is optional.
 // An organisation that has one finds its form filled in from it.
 //   GET  /api/contract                      a member: their own organisation's contract, or null
-//   GET  /api/contract?organisation=<key>   a reviewer: that organisation's
+//   GET  /api/contract?organisation=<key>   a reviewer: that organisation's (a member: their own)
 //   GET  /api/contract?all=1                a reviewer: every organisation, with its contract or null
 //   POST /api/contract                      a member: { column, kind, ... } saves their own organisation's,
 //                                           and { remove: true } saves that there is none;
-//                                           a reviewer: the same for any organisation, with { organisation: <key> }
+//                                           a reviewer: the same for any organisation, with { organisation: <key> }.
+//                                           { seen: <the version the page showed, 0 for none> } refuses the
+//                                           save when the contract has changed since.
 // A member's organisation is the one behind the signed-in address, never one named in the request
 // (ADR-0054). The record itself is api-spike/shared/contracts.js.
 
-// What is told about a record. A reviewer is told who saved it. A member is told who when it was
-// a member of their own organisation, and otherwise only that it was the review team: a provider
-// is not told which reviewer.
+// What is told about a record. A reviewer is told who saved it. A member is told who when the
+// saver acted as a member of their organisation, and otherwise only that it was the review team:
+// a provider is not told which reviewer. The record says which it was at the time; one made
+// before that was written down goes by today's member list.
 function told(orgRec, rec, toReviewer) {
   const org = orgRec.organisation, by = rec ? rec.recorded_by : null;
-  const ours = Boolean(by) && lib.memberOf(orgRec, by);
-  return { organisation: { slug: org.slug, name: org.name }, contract: rec ? rec.contract : null, recorded_at: rec ? rec.recorded_at : null,
-    ...(toReviewer ? { recorded_by: by } : { recorded_by: ours ? by : null, by_review_team: Boolean(by) && !ours }) };
+  const team = Boolean(by) && (rec.recorded_as ? rec.recorded_as === "review team" : !lib.memberOf(orgRec, by));
+  return { organisation: { slug: org.slug, name: org.name }, contract: rec ? rec.contract : null, version: contracts.versionOf(rec), recorded_at: rec ? rec.recorded_at : null,
+    ...(toReviewer ? { recorded_by: by } : { recorded_by: by && !team ? by : null, by_review_team: team }) };
 }
 const recordOf = async (slug) => { const got = await contracts.read(slug); return got ? got.value : null; };
 // The record of the organisation with this key, or null. The key is checked before it names a record.
@@ -32,8 +35,9 @@ async function organisationRecord(slug) {
 
 async function read(context, req, s) {
   const q = req.query || {};
-  if (!q.all && !q.organisation) {
-    const mine = await lib.registryFor(s.email);
+  const mine = await lib.registryFor(s.email);
+  // their own: with no organisation named, or with their own named
+  if (!q.all && (!q.organisation || (mine !== null && q.organisation === mine.organisation.slug))) {
     if (!mine) return lib.json(context, 403, { ok: false, message: "Your address is not a member of a registered organisation." });
     return lib.json(context, 200, { ok: true, ...told(mine, await recordOf(mine.organisation.slug), false) });
   }
@@ -73,6 +77,10 @@ async function write(context, req, s) {
     if (orgRec === undefined) return lib.json(context, 400, { ok: false, message: "organisation must be an organisation's key. Nothing saved." });
     if (!orgRec) return lib.json(context, 404, { ok: false, message: "No such organisation. Nothing saved." });
   }
+  // What the saver's page showed: the contract's version, 0 for none.
+  if ("seen" in body && !(Number.isInteger(body.seen) && body.seen >= 0)) {
+    return lib.json(context, 400, { ok: false, message: "seen must be the version of the contract the page showed, 0 for none. Nothing saved." });
+  }
   let contract = null; // removing: the folder's key cannot delete, and a record that says "none" keeps who and when
   if (body.remove !== true) {
     try { contract = contractFrom(body); }
@@ -81,9 +89,13 @@ async function write(context, req, s) {
       return lib.json(context, 400, { ok: false, message: e.message });
     }
   }
-  const rec = await contracts.save(orgRec.organisation.slug, contract, s.email);
-  if (!rec) return lib.json(context, 409, { ok: false, message: "Someone else saved this data contract at the same moment. Reload the page and look at it before you save again. Nothing saved." });
-  lib.json(context, 200, { ok: true, ...told(orgRec, rec, !own) });
+  const done = await contracts.save(orgRec.organisation.slug, contract, s.email, { as: own ? "member" : "review team", ...("seen" in body ? { seen: body.seen } : {}) });
+  if (!done.saved) {
+    return lib.json(context, 409, { ok: false, message: done.why === "changed"
+      ? "This data contract was changed since you opened the page. Reload the page to see it, then make your change again. Nothing saved."
+      : "Someone else saved this data contract at the same moment. Reload the page and look at it before you save again. Nothing saved." });
+  }
+  lib.json(context, 200, { ok: true, ...told(orgRec, done.record, !own) });
 }
 
 module.exports = lib.guarded(async function (context, req) {

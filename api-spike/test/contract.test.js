@@ -77,7 +77,9 @@ test("a reviewer saves any organisation's, and its members are told it was the r
   const r = await record();
   assert.equal(r.status, 200, JSON.stringify(r.body));
   const rec = read(REL);
-  assert.deepEqual(Object.keys(rec).sort(), ["contract", "earlier", "organisation", "recorded_at", "recorded_by"]);
+  assert.deepEqual(Object.keys(rec).sort(), ["contract", "earlier", "organisation", "recorded_as", "recorded_at", "recorded_by", "version"]);
+  assert.equal(rec.version, 1);
+  assert.equal(rec.recorded_as, "review team");
   assert.deepEqual([rec.organisation, rec.recorded_by], ["sample_institute", REVIEWER]);
   assert.equal(rec.contract.typed.damaged, "destroyed, major");
   assert.deepEqual(read("_organisations/sample_institute.json"), before); // the organisation record is not touched
@@ -122,6 +124,10 @@ test("a contract record that cannot be read as one is an error, never 'no contra
   assert.match(r.body.message, /malformed/);
   start({ [REL]: { organisation: "example_lab", contract: null } }); // another organisation's record under this name
   assert.equal((await mine()).status, 500);
+  start({ [REL]: { organisation: "sample_institute", contract: { typed: {}, damage: {}, analysed: {} } } }); // the three parts, with nothing in them
+  assert.equal((await mine()).status, 500);
+  assert.equal((await record(own(), PROVIDER)).status, 500); // and a save does not write over it
+  assert.deepEqual(read(REL).contract, { typed: {}, damage: {}, analysed: {} });
 });
 
 test("a reviewer reads one organisation's contract, or every organisation with its contract or none", async () => {
@@ -172,4 +178,74 @@ test("two saves at the same moment: the second is refused, and the first is not 
   assert.equal(raced, true);
   assert.equal(r.status, 409);
   assert.deepEqual([read(REL).contract.typed.column, read(REL).recorded_by], ["first", COLLEAGUE]);
+});
+
+test("the first contract, saved by two colleagues at the same moment: the second is refused", async () => {
+  start();
+  const real = global.fetch;
+  let raced = false;
+  global.fetch = async (url, opts = {}) => {
+    // a colleague's first save lands just before this one is written
+    if (!raced && opts.method === "PUT" && String(url).includes("/_contracts/sample_institute.json")) {
+      raced = true;
+      put(REL, { organisation: "sample_institute", contract: contractFrom(agreed({ column: "theirs" })), recorded_at: "2026-12-11T10:00:00.000Z", recorded_by: COLLEAGUE, recorded_as: "member", earlier: [] });
+    }
+    return real(url, opts);
+  };
+  let r;
+  try { r = await record(own({ column: "mine" }), PROVIDER); } finally { global.fetch = real; }
+  assert.equal(raced, true);
+  assert.equal(r.status, 409);
+  assert.deepEqual([read(REL).contract.typed.column, read(REL).recorded_by], ["theirs", COLLEAGUE]);
+});
+
+test("a save from a page that shows an older contract is refused: the page says what it saw", async () => {
+  start();
+  const one = await record({ ...own({ column: "first" }), seen: 0 }, PROVIDER); // saw none, and there was none
+  assert.deepEqual([one.status, one.body.version], [200, 1]);
+  assert.equal((await mine(COLLEAGUE)).body.version, 1); // a page is told the version it shows
+  assert.equal((await record({ ...own({ column: "second" }), seen: 1 }, COLLEAGUE)).status, 200);
+  const stale = await record({ ...own({ column: "third" }), seen: 1 }, PROVIDER); // still showing the first
+  assert.equal(stale.status, 409);
+  assert.match(stale.body.message, /changed since/);
+  assert.equal((await record({ ...own({ column: "third" }), seen: 0 }, PROVIDER)).status, 409); // "there was none" is stale too
+  assert.equal((await call(contract, { method: "POST", as: PROVIDER, body: { remove: true, seen: 1 } })).status, 409);
+  assert.deepEqual([read(REL).contract.typed.column, read(REL).recorded_by, read(REL).version], ["second", COLLEAGUE, 2]);
+  assert.equal((await record({ ...own({ column: "third" }), seen: 2 }, PROVIDER)).status, 200);
+  for (const seen of ["2", null, -1, 1.5]) assert.equal((await record({ ...own(), seen }, PROVIDER)).status, 400, JSON.stringify(seen)); // a version is a whole number
+  assert.equal((await mine(OTHER)).body.version, 0); // an organisation with none is at version 0
+});
+
+test("saving what is already there, or removing where there is none, writes nothing", async () => {
+  start();
+  const none = await call(contract, { method: "POST", as: PROVIDER, body: { remove: true } });
+  assert.deepEqual([none.status, none.body.contract, none.body.recorded_at], [200, null, null]);
+  assert.equal(names().some((n) => n.startsWith("_contracts/")), false); // no record that says "removed" when nothing ever was
+  await record(own(), PROVIDER);
+  const saved = read(REL);
+  const again = await record(own(), COLLEAGUE);
+  assert.equal(again.status, 200);
+  assert.deepEqual(read(REL), saved); // the same contract again: who saved it and when stay, and no place in the history is used
+  await call(contract, { method: "POST", as: COLLEAGUE, body: { remove: true } });
+  const removed = read(REL);
+  await call(contract, { method: "POST", as: PROVIDER, body: { remove: true } });
+  assert.deepEqual(read(REL), removed);
+});
+
+test("who saved it is kept as it was at the time: a member who has left since is still named to their colleagues", async () => {
+  start();
+  await record(own(), PROVIDER);
+  assert.equal(read(REL).recorded_as, "member");
+  const org = read("_organisations/sample_institute.json");
+  put("_organisations/sample_institute.json", { ...org, members: org.members.filter((m) => m.email !== PROVIDER) }); // taken off the list by hand
+  const seen = await mine(COLLEAGUE);
+  assert.deepEqual([seen.body.recorded_by, seen.body.by_review_team], [PROVIDER, false]);
+});
+
+test("a member may name their own organisation when reading, and only their own", async () => {
+  start();
+  await record(own(), PROVIDER);
+  const r = await call(contract, { as: COLLEAGUE, query: { organisation: "sample_institute" } });
+  assert.deepEqual([r.status, r.body.recorded_by, r.body.by_review_team], [200, PROVIDER, false]);
+  assert.equal((await call(contract, { as: COLLEAGUE, query: { organisation: "example_lab" } })).status, 403);
 });

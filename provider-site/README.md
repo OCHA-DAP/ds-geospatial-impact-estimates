@@ -67,12 +67,17 @@ delivery. An area's link is never part of a contract: each delivery gives its ow
   (`/form-spike/submit.html?contract=<organisation>`). A member is shown who saved it when
   that was a colleague, and "the review team" otherwise.
 - **Where it is:** `_contracts/<organisation>.json` in the registry folder:
-  `{ organisation, contract, recorded_at, recorded_by, earlier }`. `contract` is null when it
-  was removed. `earlier` is what each save replaced, the last twenty, oldest first; no page
-  shows it. A record that is not shaped like this is an error on every page, never "no
-  contract". It is read and saved in `api-spike/shared/contracts.js`.
-- **Two saves at the same moment:** the second is refused and says so. Neither is lost
-  without anyone being told.
+  `{ organisation, contract, version, recorded_at, recorded_by, recorded_as, earlier }`.
+  `contract` is null when it was removed. `version` counts the saves. `recorded_as` is
+  "member" or "review team", as the saver was at the time. `earlier` is what each save
+  replaced, the last twenty, oldest first; no page shows it. A record that is not shaped like
+  this is an error on every page, never "no contract", and is never saved over. It is read and
+  saved in `api-spike/shared/contracts.js`.
+- **Nobody saves over a change they have not seen.** A page sends `seen`, the version it is
+  showing (0 for none). If the contract has changed since, the save is refused with 409 and
+  says so. A write also replaces only the stored version it read, so two saves in the same
+  instant cannot both go through.
+- **Saving what is already there,** or removing where there is none, writes nothing.
 - `scripts/reset_poc_registry.sh --delete` removes the contracts with everything else.
 
 ## The delivery job's states
