@@ -27,22 +27,39 @@ table.queue td { font-size:13px; } table.queue th { white-space:nowrap; } table.
 <div id="queue">loading …</div>
 </div>
 </main></div>
+<script src="/form-spike/_delivery.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const api = async (url, opts) => { const r = await fetch(url, { cache: "no-store", ...(opts || {}) }); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = { ok: false, message: `non-JSON response (HTTP ${r.status}): ${t.slice(0, 200)}` }; } return { status: r.status, ...d }; };
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
-const linkCell = (u, label) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : '<span class="muted">none</span>';
+// Only a web address becomes a link. Earlier records hold whatever was typed into the long form.
+const linkCell = (u, label) => !u ? '<span class="muted">none</span>' : /^https:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : `<span class="muted">${esc(label)}: not a web link</span>`;
 const chip = (s) => s === "accepted" ? '<span class="chip chip-ok">accepted</span>' : s === "returned" ? '<span class="chip chip-warn">returned</span>' : '<span class="chip chip-info">awaiting review</span>';
 let ROWS = [];
 function reviewCell(r) {
   const hist = (r.decisions || []).map((d) => `<li>${esc(fmtDate(d.at))}: ${esc(d.status)} by ${esc(d.by)}${d.note ? `, "${esc(d.note)}"` : ""}</li>`).join("");
   return `${chip(r.review.status)}${hist ? `<ul class="history">${hist}</ul>` : ""}`;
 }
+// What a delivery is: for the short form, the file and the answers in words; for a record made
+// with the long form the short one replaced, what that form recorded.
+function deliveryCell(r) {
+  if (r.form_version === 2) {
+    return `${linkCell(r.url, "file on HDX")}${r.extent_url ? ` · ${linkCell(r.extent_url, "area file")}` : ""}<br><span class="muted">${esc(answersWords(r.answers))}</span>`
+      + (r.corrects ? `<br><span class="muted">corrects ${esc(r.corrects)}</span>` : "");
+  }
+  if (r.form_version === 1) {
+    return `${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method, r.status, r.provider_version].filter(Boolean).join(" · "))}</span><br>${linkCell(r.url, "product")} · ${linkCell(r.extent_url, "extent")}<br><span class="muted">made with the earlier, longer form</span>`;
+  }
+  throw new Error(`made with a form this page does not know (version ${r.form_version})`);
+}
 function rowHtml(r, i) {
-  if (r.error) return `<tr><td colspan="6"><span class="chip chip-warn">unreadable record</span> ${esc(r.delivery)}: ${esc(r.error)}</td></tr>`;
+  const unreadable = (why) => `<tr><td colspan="6"><span class="chip chip-warn">unreadable record</span> ${esc(r.delivery)}: ${esc(why)}</td></tr>`;
+  if (r.error) return unreadable(r.error);
+  let cell;
+  try { cell = deliveryCell(r); } catch (e) { return unreadable(e.message); } // said in the row, not hidden
   return `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.organisation ? r.organisation.name : "")}</td>
-    <td>${esc(r.event || "")}</td><td>${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method, r.status, r.provider_version].filter(Boolean).join(" · "))}</span><br>${linkCell(r.url, "product")} · ${linkCell(r.extent_url, "extent")}</td>
+    <td>${esc(r.event || "")}</td><td>${cell}</td>
     <td id="rev-${i}">${reviewCell(r)}</td>
     <td><div class="decide"><textarea id="note-${i}" placeholder="Note for the provider (required when returning)" maxlength="1000"></textarea>
       <div class="row"><button class="btn" data-i="${i}" data-status="accepted">Accept</button><button class="btn btn-2" data-i="${i}" data-status="returned">Return</button></div><div class="rowmsg" id="msg-${i}"></div></div></td></tr>`;
@@ -53,7 +70,7 @@ function render() {
   $("count").textContent = `${shown.length} of ${ROWS.length}`;
   if (!ROWS.length) { $("queue").innerHTML = '<div class="empty">No deliveries have been submitted yet.</div>'; return; }
   if (!shown.length) { $("queue").innerHTML = '<div class="empty">No deliveries for this event.</div>'; return; }
-  $("queue").innerHTML = `<table class="queue"><thead><tr><th>Submitted</th><th>Organisation</th><th>Event</th><th>Product</th><th>Review</th><th>Decision</th></tr></thead><tbody>${shown.map(([r, i]) => rowHtml(r, i)).join("")}</tbody></table>`;
+  $("queue").innerHTML = `<table class="queue"><thead><tr><th>Submitted</th><th>Organisation</th><th>Event</th><th>Delivery</th><th>Review</th><th>Decision</th></tr></thead><tbody>${shown.map(([r, i]) => rowHtml(r, i)).join("")}</tbody></table>`;
 }
 async function decide(i, status) {
   const r = ROWS[i], note = $(`note-${i}`).value.trim();
