@@ -13,6 +13,8 @@
 .cta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 1.4rem; } .cta .btn { margin:0; font-size:15px; padding:10px 18px; }
 table.subs th { white-space:nowrap; } table.subs td { font-size:13px; }
 table.subs a { color:var(--hdx-primary-6); }
+/* what was agreed before a crisis */
+.agreed { border-left:3px solid var(--hdx-primary-5); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 1.4rem; font-size:var(--hdx-fs-s); max-width:none; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
 .members li { margin:0 0 4px; font-size:13.5px; }
 @media (max-width:640px) { table.subs { font-size:12px; } }
@@ -28,6 +30,8 @@ table.subs a { color:var(--hdx-primary-6); }
 <div id="body" hidden>
 <div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" href="/form-spike/signup.html">Edit organisation</a></div></div>
 <div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span></div>
+
+<div id="contract"></div>
 
 <h2>Submissions</h2>
 <div id="subs">loading …</div>
@@ -87,6 +91,15 @@ function stateCell(r, all) {
   return reviewCell(v) + "<br>" + (later ? `<span class="muted">corrected by your delivery of ${esc(fmtDate(later.received_at))}</span>`
     : `<a href="/form-spike/submit.html?from=${encodeURIComponent(r.saved_to)}">Correct your answers</a>`);
 }
+// What was agreed with the organisation before a crisis, if anything was. A contract is optional:
+// having none is said plainly, and a failure to load it is said as a failure.
+function renderContract(d) {
+  if (!d.ok) { $("contract").innerHTML = `<div class="agreed"><span class="chip chip-warn">could not load your data contract</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
+  if (!d.contract) { $("contract").innerHTML = '<div class="agreed"><b>No data contract.</b> You answer the four questions with each delivery. A contract, agreed with us before a crisis, would fill in questions 2 to 4 for you.</div>'; return; }
+  let words;
+  try { words = contractWords(d.contract); } catch (e) { $("contract").innerHTML = `<div class="agreed"><span class="chip chip-warn">unreadable data contract</span> ${esc(e.message)}</div>`; return; }
+  $("contract").innerHTML = `<div class="agreed"><b>Your data contract.</b> ${esc(words)} Recorded with us on ${esc(new Date(d.recorded_at).toLocaleDateString(undefined, { dateStyle: "long" }))}. Your deliveries start from these answers, and you can change them for any one delivery.</div>`;
+}
 function renderSubs(d) {
   if (!d.ok) { $("subs").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load submissions</span> ${esc(d.message)}</div>`; return; }
   if (!d.submissions.length) { $("subs").innerHTML = '<div class="empty">Nothing submitted yet. "Submit a delivery" above opens the form.</div>'; return; }
@@ -112,6 +125,7 @@ function renderSubs(d) {
   if (d.reviewer === true) $("reviewlink").innerHTML = '<a class="btn btn-2" href="/form-spike/review.html">Review queue</a>';
   else if (d.reviewer === null) $("reviewlink").innerHTML = `<span class="chip chip-warn">reviewer list unreadable</span> <span class="muted">${esc(d.reviewer_error || "")}</span>`;
   renderMembers(d.members || []); $("body").hidden = false;
+  renderContract(await api("/api/contract"));
   renderSubs(await api("/api/submissions"));
 })();
 </script>

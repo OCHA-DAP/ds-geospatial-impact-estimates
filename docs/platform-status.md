@@ -24,6 +24,8 @@ the viewer. That is the next piece of work, and it is larger than a script.
   organisation that already exists, submit a delivery as a link to its file on HDX and four
   answers (the event, the damage column, what its values mean, which buildings were analysed:
   ADR-0051), see their organisation's deliveries, correct a returned one, and sign out.
+- **Data contracts.** Optional. A reviewer records what was agreed with an organisation about
+  three of the four answers; that organisation's form then arrives filled in (ADR-0052).
 - **Rehearsed.** On 2026-12-02 ten Venezuela providers were played through all of that on the
   live site. One bug was found and fixed ([#185](https://github.com/OCHA-DAP/ds-geospatial-impact-estimates/issues/185)).
 - **Stored.** Organisations, members and deliveries are JSON records on the team's
