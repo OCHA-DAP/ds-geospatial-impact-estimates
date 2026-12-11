@@ -4,7 +4,8 @@
 const crypto = require("crypto");
 
 // The library refuses to start without its seven settings. None is used for real here.
-for (const k of ["LISTMONK_BASE_URL", "LISTMONK_USER", "LISTMONK_KEY", "LISTMONK_MANAGE_USER", "LISTMONK_MANAGE_KEY"]) process.env[k] = "unused";
+for (const k of ["LISTMONK_USER", "LISTMONK_KEY", "LISTMONK_MANAGE_USER", "LISTMONK_MANAGE_KEY"]) process.env[k] = "unused";
+process.env.LISTMONK_BASE_URL = "https://relay.test/api"; // an address, so that a request to the mail relay can be told from one to the registry
 process.env.SIGNING_SECRET = "test-signing-secret";
 process.env.BLOB_SAS = "sig=test";
 
@@ -19,9 +20,19 @@ const names = () => [...store.keys()];
 const res = (status, body, headers = {}) => ({ status, ok: status >= 200 && status < 300,
   headers: { get: (k) => headers[k.toLowerCase()] ?? null }, json: async () => JSON.parse(body), text: async () => body });
 
+// The mail relay answers only in a test that opened a mailbox, and what was sent is kept there.
+// In every other test a request to it throws like any request outside the registry folder, which
+// is how "this sends no mail" is tested.
+let sent = null;
+function mailbox() { sent = []; return sent; }
+
 global.fetch = async (url, opts = {}) => {
   const u = new URL(url);
-  // The API talks to the registry folder and to nothing else in these tests: no mail, no HDX.
+  if (u.host === "relay.test" && sent) {
+    if (u.pathname.endsWith("/tx")) { const m = JSON.parse(opts.body); sent.push({ to: m.subscriber_email, subject: m.subject, content: m.data.content }); return res(200, "{}"); }
+    if (u.pathname.endsWith("/subscribers")) return res(200, JSON.stringify({ data: { results: [] } })); // nobody is known to the relay yet: it is asked, then told
+  }
+  // Otherwise the API talks to the registry folder and to nothing else in these tests: no mail, no HDX.
   if (u.host !== HOST) throw new Error(`a test made a request outside the registry folder: ${u.host}`);
   if (u.searchParams.get("comp") === "list") {
     return res(200, [...store.entries()].map(([rel, v]) =>
@@ -45,14 +56,14 @@ const organisation = (slug, name, email) => ({
 });
 // Start a test from these records and nothing else.
 function seed(records) {
-  store = new Map(); version = 0;
+  store = new Map(); version = 0; sent = null;
   for (const [rel, obj] of Object.entries(records)) put(rel, obj);
 }
-async function call(handler, { method = "GET", as, body, query } = {}) {
+async function call(handler, { method = "GET", as, body, query, headers: extra } = {}) {
   const context = { log: Object.assign(() => {}, { error: () => {} }), res: null };
-  const headers = as ? { cookie: `spike_session=${lib.mint("session", { email: as, via: "test" }, 600)}` } : {};
+  const headers = { ...(extra || {}), ...(as ? { cookie: `spike_session=${lib.mint("session", { email: as, via: "test" }, 600)}` } : {}) };
   await handler(context, { method, headers, body, query: query || {} });
   return context.res;
 }
 
-module.exports = { lib, seed, put, read, names, call, organisation };
+module.exports = { lib, seed, put, read, names, call, organisation, mailbox };

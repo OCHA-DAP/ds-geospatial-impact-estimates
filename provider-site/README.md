@@ -5,6 +5,23 @@ https://cda-submission-test.unocha.org. This folder is that site: static pages u
 `form-spike/` (the root serves the sign-in page, see `staticwebapp.config.json`), no build step,
 no viewer. The API is the Functions in `api-spike/`. `cda-deploy.yml` deploys both.
 
+## Joining an organisation
+
+A colleague picks their organisation on `/form-spike/signup.html` and asks to join it. One of
+its members lets them in, or declines, on the organisation page (ADR-0053).
+
+- **Asking grants nothing.** `api-spike/join` is open to anyone. It writes the request to
+  `_joins/<organisation>.json`: `{ organisation, waiting: [{ email, name, asked_at }] }`, at most
+  20 per organisation. It never writes the organisation's record or the per-address index,
+  which decide who signs in, and it sends no mail.
+- **Letting in** is `POST /api/members`, by a signed-in member and for their own organisation
+  only. It adds the address to `_organisations/<organisation>.json` with who let them in and
+  when, writes the index entry, and emails the sign-in link to that one address.
+- **Nothing tells the members that someone asked.** They see the request when they open their
+  organisation page, which says at its top how many are waiting.
+- A list of requests that is not shaped like one is an error on the page, never "nobody is
+  waiting".
+
 ## Submitting
 
 A delivery is a link to one file on HDX and four answers: the event, the column that holds the

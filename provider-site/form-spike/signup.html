@@ -18,7 +18,7 @@
 </head><body><div class="wrap">
 <header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">proof of concept · registration</p>
 <h1 id="title">Register as a provider</h1>
-<p id="lead">Pick your organisation if it is already registered, or register a new one. Either way you sign yourself up, and the sign-in link comes by email.</p></header>
+<p id="lead">Pick your organisation if it is already registered and ask to join it: one of its members lets you in. Or register a new one. The sign-in link comes by email.</p></header>
 <main>
 <p class="topnav"><a href="/form-spike/providers.html">← Sign in</a> · <a href="/form-spike/dashboard.html">Your organisation</a></p>
 <div id="session" class="auth">checking for a session …</div>
@@ -49,13 +49,14 @@
 <div><label for="contact_name">Your name</label><input type="text" name="contact_name" id="contact_name" placeholder="so colleagues know who is asking" required></div>
 <div><label for="contact">Your email · this becomes your sign-in address</label><input type="email" name="contact" id="contact" placeholder="you@organisation.org" required></div>
 </div>
-<p class="help">Use a mailbox you can open now: the sign-in link arrives there straight away.</p>
+<p class="help" data-show="mode=new|pick">Use a mailbox you can open now: the sign-in link arrives there straight away.</p>
+<p class="help" data-show="mode=join">Use the address your colleagues know you by: they see it with your request. The sign-in link goes there once one of them lets you in.</p>
 </div>
 </fieldset>
 <button class="btn" id="go" type="submit">Continue</button>
 <p id="msg"></p>
 <p class="help" data-show="mode=new">What happens: the organisation record and your address are written to the registry (proof of concept: a folder on dev storage), Listmonk gets a subscriber record for the address so it can relay mail to it (no list, no campaigns), and a sign-in link is sent to that one address. Proof-of-concept shortcut: no staff approval before you can submit; the real build has one.</p>
-<p class="help" data-show="mode=join">What happens: your address is added to the organisation's member list in the registry (proof of concept: a folder on dev storage), Listmonk gets a subscriber record for it so it can relay mail (no list, no campaigns), and a sign-in link is sent to that one address. Proof-of-concept shortcut: nobody approves the join; the real build has the organisation or staff accept it.</p>
+<p class="help" data-show="mode=join">What happens: your name and address are added to the organisation's list of requests in the registry (proof of concept: a folder on dev storage), where its members see them on their organisation page. Nothing is emailed yet, to you or to them. When a member lets you in, Listmonk gets a subscriber record for your address so it can relay mail (no list, no campaigns), and a sign-in link is sent to that one address.</p>
 </form>
 </main></div>
 <script>
@@ -72,8 +73,8 @@ function apply() {
   for (const el of document.querySelectorAll("[data-show]")) { const [k, list] = el.dataset.show.split("="); el.classList.toggle("on", list.split("|").includes(val(k))); }
   if (F.licence.value === "restricted") { F.public.value = "no"; F.public.disabled = true; } else { F.public.disabled = false; }
   const org = ORGS.find((o) => o.slug === pick);
-  if (org) $("joinhelp").textContent = `${org.name} (${org.type}) is registered with ${org.members} ${org.members === 1 ? "member" : "members"}. Fill in your details to join it; your sign-in link follows by email.`;
-  $("go").textContent = editing ? "Save changes and email me a sign-in link" : mode === "join" ? `Join ${org ? org.name : ""} and email me a sign-in link` : mode === "new" ? "Register and email me a sign-in link" : "Continue";
+  if (org) $("joinhelp").textContent = `${org.name} (${org.type}) is registered with ${org.members} ${org.members === 1 ? "member" : "members"}. Fill in your details to ask to join it. One of its members lets you in, and your sign-in link then comes by email.`;
+  $("go").textContent = editing ? "Save changes and email me a sign-in link" : mode === "join" ? `Ask to join ${org ? org.name : ""}` : mode === "new" ? "Register and email me a sign-in link" : "Continue";
   $("go").disabled = mode === "pick";
 }
 F.addEventListener("input", apply); F.addEventListener("change", apply);
@@ -121,7 +122,8 @@ F.addEventListener("submit", async (ev) => {
       d = await post("/api/signup", o);
       if (d.joinable && !editing) { const opt = [...$("orgpick").options].find((x) => x.value === d.slug); if (opt) { $("orgpick").value = d.slug; apply(); } }
     }
-    $("msg").className = d.ok ? "ok" : "bad"; $("msg").textContent = d.message + (d.ok ? " The link opens your organisation page." : "");
+    // only registering sends a link at once; asking to join sends none until a member lets the person in
+    $("msg").className = d.ok ? "ok" : "bad"; $("msg").textContent = d.message + (d.ok && mode !== "join" ? " The link opens your organisation page." : "");
   } catch (e) { $("msg").className = "bad"; $("msg").textContent = "Request failed: " + e; }
   $("go").disabled = false;
 });
