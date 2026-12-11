@@ -221,7 +221,8 @@ $("form").addEventListener("submit", async (event) => {
   $("received").replaceChildren(
     h("h2", null, "Received"),
     h("p", null, "Your delivery is saved and is on your organisation page."),
-    h("p", null, "The automatic check of your answers against the file is not switched on yet. Until it is, a reviewer looks at each delivery, and accepts it or returns it with a note. Your organisation page shows which."),
+    h("p", null, "Your answers are checked against the file at the job's next run, which is started by hand for now. Your organisation page shows where the delivery stands. If an answer does not fit the file, it says why and you can correct it from there."),
+    h("p", null, "A reviewer then accepts the delivery, or returns it with a note."),
     h("p", null, h("a", { class: "btn", href: "/form-spike/dashboard.html" }, "Back to your organisation page")));
 });
 
@@ -233,12 +234,17 @@ async function startCorrection(from) {
   const d = rows.find((r) => r.saved_to === from);
   if (!d) return note("bad", "The delivery to correct is not among your organisation's deliveries. This is an empty form: what you submit is saved as a new delivery, not as a correction.");
   CORRECTS = from;
-  const why = d.review && d.review.status === "returned" ? `Returned by the reviewer: ${d.review.note || "no note was given"}` : `Your delivery of ${day(d.received_at)}`;
+  // Why it is being corrected: a reviewer's note first, else the reason the delivery job gave.
+  const returned = d.review && d.review.status === "returned";
+  const refused = d.processing && { could_not_be_read: "Could not be read", could_not_be_processed: "Could not be processed" }[d.processing.state];
+  const why = returned ? `Returned by the reviewer: ${d.review.note || "no note was given"}`
+    : refused ? `${refused}: ${d.processing.reason || "no reason was recorded"}`
+    : `Your delivery of ${day(d.received_at)}`;
   if (!d.typed) return note("warn", `${why}. It was made with the earlier, longer form, so its answers cannot be put in these boxes. Answer the questions here: the new delivery is saved as its correction.`);
   fill(d.typed);
   lookLink();
   if (d.typed.area) lookArea();
-  note(d.review && d.review.status === "returned" ? "bad" : "", `${why}. Correct what is wrong and submit again: the new delivery is saved as its correction.`);
+  note(returned || refused ? "bad" : "", `${why}. Correct what is wrong and submit again: the new delivery is saved as its correction.`);
 }
 
 // ---- the data contract: what was agreed with an organisation, before a crisis, about questions 2 to 4

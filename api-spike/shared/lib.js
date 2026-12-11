@@ -204,6 +204,22 @@ async function reviewers() {
 }
 async function isReviewer(email) { return (await reviewers()).includes(String(email).toLowerCase()); }
 function reviewRel(deliveryRel) { return `${REVIEW_PREFIX}/${deliveryRel}`; }
+// Where the delivery job has got to with a delivery. The job (pipelines/delivery_job.py) writes
+// _states/<delivery path> -> { delivery, states: [{ state, at, run, reason? }, ...] } and only
+// appends to it; this API only reads it. The last entry is the delivery's state.
+const STATE_PREFIX = "_states";
+function stateRel(deliveryRel) { return `${STATE_PREFIX}/${deliveryRel}`; }
+// What a page is told: null when the job has not taken the delivery, else the last state. A
+// record that is not shaped like one throws, so a broken record never reads as "not taken yet".
+// A reason written for the provider (the file could not be read, an answer does not fit) goes to
+// everyone. The reason of an error of ours goes to reviewers only.
+const PROVIDER_REASONS = ["could_not_be_read", "could_not_be_processed"];
+function processingState(rec, forReviewer) {
+  if (rec === null) return null;
+  const s = rec && Array.isArray(rec.states) && rec.states.length ? rec.states[rec.states.length - 1] : null;
+  if (!s || typeof s.state !== "string") throw new Error("the delivery's state record is malformed: expected { states: [{ state, at }, ...] }");
+  return { state: s.state, at: s.at, ...(s.reason && (forReviewer || PROVIDER_REASONS.includes(s.state)) ? { reason: s.reason } : {}) };
+}
 // What a provider is told about a delivery's review: the last decision, without the reviewer's address.
 function reviewState(rec) {
   const d = rec && Array.isArray(rec.decisions) && rec.decisions.length ? rec.decisions[rec.decisions.length - 1] : null;
@@ -271,4 +287,5 @@ function guarded(fn) {
 module.exports = { LINK_TTL_S, SESSION_TTL_S, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
   findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
   REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
+  STATE_PREFIX, stateRel, processingState,
   sessionFrom, setCookie, origin, json, throttled, clientIp, guarded };

@@ -31,3 +31,20 @@ test("a data contract reads the same way, and says that an area's file comes wit
     "Damage: every row is a damaged building. Analysed: not known, so the map shows a count and no rate.");
   assert.throws(() => contractWords({ typed: {} }), /this data contract has no answers/);
 });
+
+test("each state the delivery job can leave a delivery in has its words; an unknown state is an error", () => {
+  const { processingWords } = require("../../provider-site/form-spike/_delivery.js");
+  assert.equal(processingWords(null).chip, "received"); // the job has not taken it
+  assert.match(processingWords(null).note, /started by hand for now/);
+  assert.deepEqual(processingWords({ state: "checking" }), { chip: "processing: checking your answers", kind: "info", note: "" });
+  assert.equal(processingWords({ state: "checked" }).chip, "your answers fit the file");
+  assert.match(processingWords({ state: "checked" }).note, /not switched on yet/); // placing is the next part of the job
+  assert.deepEqual(processingWords({ state: "could_not_be_processed", reason: "the file has no column named damage_class" }),
+    { chip: "could not be processed", kind: "warn", note: "the file has no column named damage_class", correct: true });
+  assert.equal(processingWords({ state: "could_not_be_read", reason: "totals per district, no shapes" }).correct, true);
+  // an error of ours: a provider gets no reason and is told it is not their file; a reviewer gets the reason
+  assert.match(processingWords({ state: "error" }).note, /Not in your file/);
+  assert.equal(processingWords({ state: "error", reason: "OSError: no route to HDX" }).note, "OSError: no route to HDX");
+  assert.equal(processingWords({ state: "error" }).correct, undefined);
+  assert.throws(() => processingWords({ state: "preview_ready" }), /a state this page does not know: preview_ready/);
+});

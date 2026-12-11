@@ -51,8 +51,10 @@ function reviewCell(r) {
 // with the long form the short one replaced, what that form recorded.
 function deliveryCell(r) {
   if (r.form_version === 2) {
+    const w = processingWords(r.processing); // where the delivery job has got to; a reviewer is also shown the reason of an error of ours
     return `${linkCell(r.url, "file on HDX")}${r.extent_url ? ` · ${linkCell(r.extent_url, "area file")}` : ""}<br><span class="muted">${esc(answersWords(r.answers))}</span>`
-      + (r.corrects ? `<br><span class="muted">corrects ${esc(r.corrects)}</span>` : "");
+      + (r.corrects ? `<br><span class="muted">corrects ${esc(r.corrects)}</span>` : "")
+      + `<br><span class="chip chip-${w.kind}">${esc(w.chip)}</span>${w.note ? ` <span class="muted">${esc(w.note)}</span>` : ""}`;
   }
   if (r.form_version === 1) {
     return `${esc(r.product || "")}<br><span class="muted">${esc([r.category, r.method, r.status, r.provider_version].filter(Boolean).join(" · "))}</span><br>${linkCell(r.url, "product")} · ${linkCell(r.extent_url, "extent")}<br><span class="muted">made with the earlier, longer form</span>`;
