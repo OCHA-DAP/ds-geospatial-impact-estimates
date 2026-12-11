@@ -18,6 +18,7 @@ label.pick input { flex:none; }
 .inline label { margin:0; font-weight:var(--hdx-fw-regular); }
 .inline select { width:auto; margin:0; } .inline input { width:8rem; margin:0; }
 .help.why { margin:calc(-1 * var(--hdx-space-1)) 0 var(--hdx-space-2); }
+#q3.off { opacity:.5; }
 .msg { margin:var(--hdx-space-1) 0 0; font-size:var(--hdx-fs-xs); }
 .msg.ok { color:var(--hdx-success-8); } .msg.warn { color:var(--hdx-warning-8); } .msg.bad { color:var(--hdx-error-7); }
 #msg .msg, #again .msg, #received .msg { font-size:var(--hdx-fs-s); margin:var(--hdx-space-3) 0 0; }
@@ -45,6 +46,8 @@ label.pick input { flex:none; }
 <p class="help">Leave it empty if the file has no such column and every row is a damaged building.</p>
 
 <label class="q"><span class="n">3</span>What do that column's values mean?</label>
+<p class="help why" id="nocolumn" hidden>Not asked while question 2 is empty: every row then counts as a damaged building.</p>
+<div id="q3">
 <label class="pick"><input type="radio" name="kind" value="values"><span>They are categories, such as “destroyed” or “no damage”</span></label>
 <div class="under" id="kind-values" hidden>
   <div class="three">
@@ -60,6 +63,7 @@ label.pick input { flex:none; }
     <select id="when"><option value="at_least">at least</option><option value="at_most">at most</option></select>
     <input type="number" id="threshold" step="any" inputmode="decimal" autocomplete="off" aria-label="the number"></div>
   <p class="help">A row with no value counts as not assessed.</p>
+</div>
 </div>
 
 <label class="q"><span class="n">4</span>Which buildings were analysed?</label>
@@ -157,6 +161,17 @@ function showKind() {
   $("kind-threshold").hidden = picked("kind") !== "threshold";
 }
 for (const radio of document.querySelectorAll('input[name="kind"]')) radio.addEventListener("change", showKind);
+// Question 3 is about the column named in question 2. With no column there is nothing to ask:
+// its answer is set aside, greyed and not sent, and comes back when a column is named. Without
+// this, an answer to question 3 could never be taken back, because a radio cannot be unpicked.
+function showColumn() {
+  const none = !$("column").value.trim();
+  $("q3").classList.toggle("off", none);
+  $("nocolumn").hidden = !none;
+  for (const el of $("q3").querySelectorAll("input, select")) el.disabled = none;
+}
+$("column").addEventListener("input", showColumn);
+showColumn();
 // a message is about the answers as they were: it goes when one of them changes
 $("form").addEventListener("input", () => $("msg").replaceChildren());
 
@@ -165,7 +180,7 @@ $("form").addEventListener("input", () => $("msg").replaceChildren());
 const BOXES = ["link", "event", "column", "damaged", "not_damaged", "not_assessed", "when", "threshold", "area"];
 function typed() {
   const t = Object.fromEntries(BOXES.map((f) => [f, $(f).value.trim()]));
-  t.kind = picked("kind");
+  t.kind = t.column ? picked("kind") : ""; // no column, no question 3 (see showColumn)
   t.analysed = picked("analysed");
   return t;
 }
@@ -178,6 +193,7 @@ function fill(t) {
     if (pick) pick.checked = true;
   }
   showKind();
+  showColumn();
 }
 
 // ?from=<a delivery of this organisation>: this delivery corrects that one.
