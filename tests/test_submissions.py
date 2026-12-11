@@ -47,6 +47,24 @@ def test_a_malformed_delivery_raises_instead_of_being_skipped():
         submissions.parse_delivery("_organisations/unosat.json", _record(), None)
 
 
+def test_a_short_form_record_is_read_like_any_other():
+    # The record the short form writes (ADR-0051): the keys this module reads keep their names,
+    # the answers sit beside them, and there is no product name.
+    file = "https://data.humdata.org/dataset/sample-damage-assessment/resource/11111111-2222-3333-4444-555555555555"
+    area = "https://data.humdata.org/dataset/sample-damage-assessment/resource/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    record = _record()
+    record["form"] = {
+        "version": 2,
+        "event": EVENT,
+        "url": file,
+        "extent_url": area,
+        "answers": {"event": EVENT, "damage": {"mode": "every_row"}, "analysed": {"mode": "area_file"}, "relation": {"how": "starts"}},
+        "typed": {"link": file, "area": area},
+    }
+    d = submissions.parse_delivery(PATH, record, None)
+    assert (d.event, d.url, d.extent_url, d.product, d.state) == (EVENT, file, area, "", "submitted")
+
+
 def test_an_organisation_maps_to_its_source_and_an_unknown_one_is_kept_without_one():
     assert submissions.parse_delivery(PATH, _record(), None).source == "copernicus_ems"
     other = PATH.replace("unosat", "earth_observatory_of_singapore")
