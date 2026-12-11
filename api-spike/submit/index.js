@@ -1,6 +1,19 @@
 const lib = require("../shared/lib");
-// Spike persistence: one JSON blob per submission in a test folder on the dev account.
-// The real build writes the registry rows in Postgres and fetches the file into bronze.
+const { answersFrom, openEvents, Refused } = require("../shared/answers");
+// One delivery from the short form: a link to a file on HDX and four answers.
+// The record is built here from checked answers only. Nothing the browser sends is stored as
+// it came, except the text of the answers themselves (`typed`), which is kept so that a
+// delivery that comes back can be corrected instead of typed again.
+// Spike persistence: one JSON record per delivery in a test folder on the dev account.
+
+// `from`, when a delivery corrects an earlier one: that delivery's path, if it is one of this
+// organisation's own. Null for anything else.
+async function ownDelivery(from, slug) {
+  if (typeof from !== "string" || !lib.DELIVERY_REL.test(from)) return null;
+  const rec = await lib.getJson(from);
+  return rec && rec.organisation && rec.organisation.slug === slug ? from : null;
+}
+
 module.exports = lib.guarded(async function (context, req) {
   const s = lib.sessionFrom(req);
   if (!s) return lib.json(context, 401, { ok: false, message: "Sign in with an emailed link first." });
@@ -8,19 +21,31 @@ module.exports = lib.guarded(async function (context, req) {
   const reg = await lib.registryFor(s.email);
   const org = reg ? reg.organisation : null;
   if (!org) return lib.json(context, 403, { ok: false, message: "No organisation is registered for this address. Register it first (For data providers > Register), then submit." });
-  const rec = (req.body && typeof req.body === "object" && !Array.isArray(req.body)) ? req.body : null;
-  if (!rec) return lib.json(context, 400, { ok: false, message: "Body must be a JSON object." });
-  // The event id is client-supplied and goes into the blob name, so it is accepted only in its
-  // canonical form; anything else is refused rather than cleaned.
-  if (typeof rec.event !== "string" || !lib.SLUG.test(rec.event)) {
-    return lib.json(context, 400, { ok: false, message: `event must be lowercase letters, digits, _ or - (got ${JSON.stringify(rec.event).slice(0, 80)}). Nothing saved.` });
+  const body = (req.body && typeof req.body === "object" && !Array.isArray(req.body)) ? req.body : null;
+  if (!body) return lib.json(context, 400, { ok: false, message: "Body must be a JSON object." });
+  let got;
+  try { got = answersFrom(body, openEvents().map((e) => e.id)); }
+  catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    return lib.json(context, 400, { ok: false, message: e.message });
   }
-  delete rec.org_slug; // if a client sends one, it is ignored, not trusted
+  const { typed, answers } = got;
+  // The event id goes into the record's name. It is one of the event registry's ids by now;
+  // an id that could not name a record would be a mistake in our copy of that registry.
+  if (!lib.SLUG.test(answers.event)) throw new Error(`the events list holds an id that cannot name a record: ${answers.event}`);
+  let corrects = null;
+  if (body.from !== undefined && body.from !== null && body.from !== "") {
+    corrects = await ownDelivery(body.from, org.slug);
+    if (!corrects) return lib.json(context, 400, { ok: false, message: "The delivery this one corrects is not one of your organisation's deliveries. Nothing saved." });
+  }
   const ts = new Date();
-  const record = { received_at: ts.toISOString(), submitted_by: s.email, organisation: org, form: rec };
-  const name = `${ts.toISOString().slice(0, 10)}/${org.slug}_${rec.event}_${ts.toISOString().replace(/[:.]/g, "-")}.json`;
+  // `event`, `url` and `extent_url` keep the names the pipeline's reader of this folder relies on (src/gie/submissions.py).
+  const form = { version: 2, event: answers.event, url: typed.link, extent_url: answers.analysed.mode === "area_file" ? typed.area : "", answers, typed,
+    ...(corrects ? { corrects } : {}) };
+  const record = { received_at: ts.toISOString(), submitted_by: s.email, organisation: org, form };
+  const name = `${ts.toISOString().slice(0, 10)}/${org.slug}_${answers.event}_${ts.toISOString().replace(/[:.]/g, "-")}.json`;
   let saved_to;
   try { saved_to = await lib.putJson(name, record); }
   catch (e) { context.log.error(e); return lib.json(context, 502, { ok: false, message: `Could not write the record to blob storage (${e.message.slice(0, 120)}). Nothing saved.` }); }
-  lib.json(context, 200, { ok: true, saved_to, received_at: record.received_at, submitted_by: s.email, organisation: org.slug, delivery: rec.delivery || null });
+  lib.json(context, 200, { ok: true, saved_to, received_at: record.received_at, submitted_by: s.email, organisation: org.slug });
 });
