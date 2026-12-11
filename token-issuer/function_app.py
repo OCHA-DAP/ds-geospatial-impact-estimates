@@ -66,6 +66,18 @@ ALLOWLIST = {
         "project_prefix": "flood_labels",
         "dirs": {"platinum": "platinum"},
     },
+    # SEAS5 ENSO slides (GitHub Pages, ds-seas5-skill /enso/): ~730 MB of public
+    # per-country SVG + PDF slides, read by the page straight from blob so the site
+    # itself stays small. pipeline/sync_enso_slides.py writes the folder: one
+    # <version>/ per upload (slides + _bundle.json of names, sizes, hashes) and
+    # current.json. Until the site switches over it also holds the older flat
+    # copy of the same slides. All of it is public. Same account, existing grant.
+    "seas5-skill": {
+        "account": "imb0chd0dev",
+        "container": "projects",
+        "project_prefix": "ds-seas5-skill",
+        "dirs": {"enso-slides": "processed/enso_slides"},
+    },
 }
 
 _SAS_HOURS = 24
