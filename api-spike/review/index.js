@@ -11,6 +11,7 @@ async function queue(context, req) {
   if (event !== null && !lib.SLUG.test(event)) return lib.json(context, 400, { ok: false, message: "event must be an event id." });
   const names = (await lib.listBlobs()).map((b) => b.name.replace(FOLDER, ""));
   const reviewed = new Set(names.filter((n) => n.startsWith(`${lib.REVIEW_PREFIX}/`)).map((n) => n.slice(lib.REVIEW_PREFIX.length + 1)));
+  const stated = new Set(names.filter((n) => n.startsWith(`${lib.STATE_PREFIX}/`)).map((n) => n.slice(lib.STATE_PREFIX.length + 1)));
   const rows = [];
   for (const rel of names.filter((n) => lib.DELIVERY_REL.test(n)).sort().reverse().slice(0, 200)) {
     const d = await lib.getJson(rel);
@@ -18,10 +19,14 @@ async function queue(context, req) {
     const f = d.form || {};
     if (event !== null && f.event !== event) continue;
     const rev = reviewed.has(rel) ? await lib.getJson(lib.reviewRel(rel)) : null;
+    // where the delivery job has got to; a reviewer is also told the reason of an error of ours
+    let processing;
+    try { processing = lib.processingState(stated.has(rel) ? await lib.getJson(lib.stateRel(rel)) : null, true); }
+    catch (e) { rows.push({ delivery: rel, error: e.message }); continue; }
     // form_version 2 is the short form and carries its answers; no version means the earlier long form.
     rows.push({ delivery: rel, received_at: d.received_at, submitted_by: d.submitted_by, organisation: d.organisation ? { slug: d.organisation.slug, name: d.organisation.name } : null,
       form_version: f.version === undefined ? 1 : f.version, answers: f.answers || null, corrects: f.corrects || null, event: f.event, product: f.product, category: f.category, method: f.method, status: f.status, provider_version: f.provider_version, url: f.url, extent_url: f.extent_url,
-      review: lib.reviewState(rev), decisions: (rev && rev.decisions) || [] });
+      processing, review: lib.reviewState(rev), decisions: (rev && rev.decisions) || [] });
   }
   lib.json(context, 200, { ok: true, count: rows.length, deliveries: rows });
 }

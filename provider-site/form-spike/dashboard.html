@@ -76,20 +76,21 @@ function deliveryCell(r, all) {
   }
   throw new Error(`made with a form this page does not know (version ${r.form_version})`);
 }
-// Where a delivery stands. Nothing checks a delivery by itself yet, so until a reviewer decides
-// the page says exactly that: received, and waiting for a person.
+// Where a delivery stands: where the delivery job has got to with it, and what a reviewer
+// decided. A delivery the job could not process, or a reviewer returned, links to the form with
+// its answers filled in, unless a later delivery already corrects it.
 function stateCell(r, all) {
   const v = r.review;
   if (!v || !v.status) return '<span class="chip chip-warn">review state missing</span>';
-  if (v.status === "submitted") {
-    return r.form_version === 2
-      ? '<span class="chip chip-info">received</span><br><span class="muted">The automatic check of your answers is not switched on yet. A reviewer looks at it.</span>'
-      : '<span class="chip chip-info">awaiting review</span>';
-  }
-  if (v.status !== "returned") return reviewCell(v);
   const later = all.find((o) => o.corrects === r.saved_to);
-  return reviewCell(v) + "<br>" + (later ? `<span class="muted">corrected by your delivery of ${esc(fmtDate(later.received_at))}</span>`
-    : `<a href="/form-spike/submit.html?from=${encodeURIComponent(r.saved_to)}">Correct your answers</a>`);
+  const correct = later ? `<span class="muted">corrected by your delivery of ${esc(fmtDate(later.received_at))}</span>`
+    : `<a href="/form-spike/submit.html?from=${encodeURIComponent(r.saved_to)}">Correct your answers</a>`;
+  // The job checks short-form deliveries only: a record of the long form has no answers to check.
+  const w = r.form_version === 2 ? processingWords(r.processing) : null;
+  const job = w ? `<span class="chip chip-${w.kind}">${esc(w.chip)}</span>${w.note ? `<br><span class="muted">${esc(w.note)}</span>` : ""}` : "";
+  if (v.status === "submitted") return w ? job + (w.correct ? `<br>${correct}` : "") : '<span class="chip chip-info">awaiting review</span>';
+  // A reviewer has decided: that comes first. What the job found stays under it, once it has found something.
+  return reviewCell(v) + (v.status === "returned" ? `<br>${correct}` : "") + (w && r.processing ? `<br>${job}` : "");
 }
 // What was agreed with the organisation before a crisis, if anything was. A contract is optional:
 // having none is said plainly, and a failure to load it is said as a failure.
@@ -106,9 +107,9 @@ function renderSubs(d) {
   const unreadable = (r, why) => `<tr><td colspan="4"><span class="chip chip-warn">unreadable record</span> ${esc(r.saved_to)}: ${esc(why)}</td></tr>`;
   const rows = d.submissions.map((r) => {
     if (r.error) return unreadable(r, r.error);
-    let cell;
-    try { cell = deliveryCell(r, d.submissions); } catch (e) { return unreadable(r, e.message); } // said in the row, not hidden
-    return `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.event || "")}</td><td>${cell}</td><td>${stateCell(r, d.submissions)}</td></tr>`;
+    let cell, state;
+    try { cell = deliveryCell(r, d.submissions); state = stateCell(r, d.submissions); } catch (e) { return unreadable(r, e.message); } // said in the row, not hidden
+    return `<tr><td>${esc(fmtDate(r.received_at))}<br><span class="muted">${esc(r.submitted_by || "")}</span></td><td>${esc(r.event || "")}</td><td>${cell}</td><td>${state}</td></tr>`;
   }).join("");
   $("subs").innerHTML = `<table class="subs"><thead><tr><th>Submitted</th><th>Event</th><th>Delivery</th><th>State</th></tr></thead><tbody>${rows}</tbody></table><p class="help">${d.count} ${d.count === 1 ? "delivery" : "deliveries"}. A reviewer accepts a delivery, or returns it with a note saying what to change. Proof of concept: read back from the JSON records in the test folder.</p>`;
 }

@@ -41,6 +41,25 @@ link is never part of a contract: each delivery gives its own.
   removed. A record that is not shaped like this is an error on every page, never "no contract".
 - `scripts/reset_poc_registry.sh --delete` removes the contracts with everything else.
 
+## The delivery job's states
+
+The delivery job (`pipelines/delivery_job.py`, workflow `delivery-job.yml`) checks a short-form
+delivery's answers against its file. It writes beside the deliveries; this API only reads.
+
+- `_states/<delivery path>`: `{ delivery, states: [{ state, at, run, reason? }] }`, appended to.
+  The last entry is the delivery's state: `checking`, `checked`, `could_not_be_read`,
+  `could_not_be_processed` or `error`. No record means the job has not taken the delivery.
+- `_work/<delivery path without .json>/`: the reading, and the specification when the answers fit.
+- `_runs/<run>.json`: which number in a run's public work list is which delivery.
+
+The organisation page and the review queue show the state. A reason written for the provider
+(the file could not be read, an answer does not fit) goes to both. The reason of an error of ours
+goes to reviewers only. A state the pages do not know, or a record that is not shaped like one,
+makes the row "unreadable": it never reads as "received".
+
+The job is started by hand for now, and it stops once the answers are checked. Placing a
+delivery on the building map and its preview are its next part.
+
 ## Review
 
 A delivery is "awaiting review" until a reviewer accepts it, or returns it with a note saying

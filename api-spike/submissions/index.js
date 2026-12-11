@@ -14,6 +14,8 @@ module.exports = lib.guarded(async function (context, req) {
   const mine = all.filter((b) => { const r = rel(b); return !r.startsWith(prefix) && !r.startsWith(cprefix) && /^\d{4}-\d{2}-\d{2}\//.test(r) && r.slice(11).startsWith(`${slug}_`); });
   // Review records sit beside the deliveries; only the ones the listing shows are read.
   const reviewed = new Set(all.map(rel).filter((r) => r.startsWith(`${lib.REVIEW_PREFIX}/`)).map((r) => r.slice(lib.REVIEW_PREFIX.length + 1)));
+  // So do the states the delivery job writes.
+  const stated = new Set(all.map(rel).filter((r) => r.startsWith(`${lib.STATE_PREFIX}/`)).map((r) => r.slice(lib.STATE_PREFIX.length + 1)));
   const rows = [];
   for (const b of mine.slice(-100).reverse()) {
     const r = rel(b);
@@ -21,13 +23,16 @@ module.exports = lib.guarded(async function (context, req) {
     try { d = await lib.getJson(r); } catch (e) { rows.push({ saved_to: r, error: e.message }); continue; }
     if (!d) { rows.push({ saved_to: r, error: "record vanished between listing and read" }); continue; }
     const f = d.form || {};
+    let processing;
+    try { processing = lib.processingState(stated.has(r) ? await lib.getJson(lib.stateRel(r)) : null, false); }
+    catch (e) { rows.push({ saved_to: r, error: e.message }); continue; }
     // form_version 2 is the short form (answers, and what was typed, so that a returned delivery can
     // be corrected). A record with no version was made with the long form the short one replaced.
     rows.push({ saved_to: r, received_at: d.received_at, submitted_by: d.submitted_by, form_version: f.version === undefined ? 1 : f.version,
       answers: f.answers || null, typed: f.typed || null, corrects: f.corrects || null, event: f.event, product: f.product, category: f.category, method: f.method,
       status: f.status, provider_version: f.provider_version, url: f.url, extent_url: f.extent_url, extent: f.extent, post_from: f.post_from, post_to: f.post_to,
       n_analysed: f.n_analysed, n_damaged: f.n_damaged, delivery: f.delivery,
-      review: lib.reviewState(reviewed.has(r) ? await lib.getJson(lib.reviewRel(r)) : null) });
+      processing, review: lib.reviewState(reviewed.has(r) ? await lib.getJson(lib.reviewRel(r)) : null) });
   }
   lib.json(context, 200, { ok: true, organisation: rec.organisation, count: rows.length, submissions: rows });
 });

@@ -22,5 +22,23 @@ function answersWords(answers) { return words("delivery", answers, "every buildi
 // area is given; which file it is comes with each delivery.
 function contractWords(contract) { return words("data contract", contract, "every building inside an area, whose file is linked with each delivery"); }
 
+// Where the delivery job has got to with a delivery (what the API returns as `processing`): the
+// words for a small label, a line under it, and whether the provider can correct and resubmit.
+// null means the job has not taken the delivery. This first part of the job stops once the
+// answers are checked; placing a delivery and its preview bring further states, and a state this
+// file does not know throws rather than being shown as something else.
+function processingWords(p) {
+  if (p === null) return { chip: "received", kind: "info", note: "Your answers are checked against the file at the job's next run. It is started by hand for now, so this can take a while." };
+  switch (p.state) {
+    case "checking": return { chip: "processing: checking your answers", kind: "info", note: "" };
+    case "checked": return { chip: "your answers fit the file", kind: "ok", note: "Placing it on the building map is the next step, and is not switched on yet. A reviewer looks at it." };
+    case "could_not_be_read": return { chip: "could not be read", kind: "warn", note: p.reason || "", correct: true };
+    case "could_not_be_processed": return { chip: "could not be processed", kind: "warn", note: p.reason || "", correct: true };
+    // a provider is not sent the reason of an error of ours; a reviewer is
+    case "error": return { chip: "something failed on our side", kind: "warn", note: p.reason || "Not in your file. The check is tried again, and we are told." };
+    default: throw new Error(`this delivery is in a state this page does not know: ${p.state}`);
+  }
+}
+
 // The Node tests load this file too (api-spike/test/delivery-words.test.js).
-if (typeof module !== "undefined") module.exports = { answersWords, contractWords };
+if (typeof module !== "undefined") module.exports = { answersWords, contractWords, processingWords };
