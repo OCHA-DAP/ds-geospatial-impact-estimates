@@ -111,3 +111,59 @@ test("an edit does not undo a change to the organisation made at the same moment
   assert.deepEqual(read(ORG), letIn); // the colleague is still a member, and nothing of the edit was written
   assert.deepEqual(sent, []);
 });
+
+test("two registrations of one new name at the same moment: one is refused, and the other's organisation is not replaced", async () => {
+  start();
+  const sent = mailbox();
+  const theirs = { organisation: { slug: "racing_group", name: "Racing Group", type: "NGO", licence: "CC BY", licence_url: "", public: "yes" },
+    contact: NEWCOMER, contact_name: "Test persona", members: [member(NEWCOMER)], registered_at: "2026-12-11T10:00:00.000Z", updated_at: "2026-12-11T10:00:00.000Z" };
+  const real = global.fetch;
+  let raced = false;
+  global.fetch = async (url, opts = {}) => {
+    // someone else's registration of the same name lands just before this one is written
+    if (!raced && opts.method === "PUT" && String(url).includes("/_organisations/racing_group.json")) { raced = true; put("_organisations/racing_group.json", theirs); }
+    return real(url, opts);
+  };
+  let r;
+  try { r = await post(form("Racing Group", "racer@example.com")); } finally { global.fetch = real; }
+  assert.equal(raced, true);
+  assert.equal(r.status, 409);
+  assert.deepEqual(read("_organisations/racing_group.json"), theirs);
+  assert.equal(await lib.registryFor("racer@example.com"), null);
+  assert.deepEqual(sent, []);
+});
+
+test("if the organisation's record cannot be written, a second try still works: nobody is left registered and locked out", async () => {
+  start();
+  const sent = mailbox();
+  const real = global.fetch;
+  global.fetch = async (url, opts = {}) => (opts.method === "PUT" && String(url).includes("/_organisations/second_try.json") ? { status: 500, ok: false, text: async () => "storage is down" } : real(url, opts));
+  let failed;
+  try { failed = await post(form("Second Try", "retry@example.com")); } finally { global.fetch = real; }
+  assert.equal(failed.status, 500);
+  assert.equal(read("_organisations/second_try.json"), null);
+  assert.equal(await lib.registryFor("retry@example.com"), null);
+  assert.deepEqual(sent, []);
+  // The address's index entry is there already: alone it signs nobody in, and it does not stand
+  // in the way of the same person trying again. The route takes one registration a minute from
+  // an address, so the second try is made a minute later.
+  const now = Date.now;
+  Date.now = () => now() + 61_000;
+  let again;
+  try { again = await post(form("Second Try", "retry@example.com")); } finally { Date.now = now; }
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal((await lib.registryFor("retry@example.com")).organisation.slug, "second_try");
+  assert.deepEqual(sent.map((m) => m.to), ["retry@example.com"]);
+});
+
+test("the per-address index is written before the organisation's record, so a failure there leaves nothing half done", async () => {
+  start();
+  mailbox();
+  const before = names();
+  const real = global.fetch;
+  global.fetch = async (url, opts = {}) => (opts.method === "PUT" && String(url).includes("/_contacts/") ? { status: 500, ok: false, text: async () => "storage is down" } : real(url, opts));
+  let r;
+  try { r = await post(form("Index First", "index.first@example.com")); } finally { global.fetch = real; }
+  assert.equal(r.status, 500);
+  assert.deepEqual(names(), before); // no organisation without a way in
+});

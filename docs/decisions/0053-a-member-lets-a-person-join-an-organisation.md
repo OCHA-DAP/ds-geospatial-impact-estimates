@@ -40,6 +40,16 @@ Option 2.
 * The organisation's record is written with a check on the version that was read, so a
   decision cannot overwrite another change made at the same moment.
 * At most 20 requests wait per organisation, because anyone can add one.
+* What a member is shown has to be what they let in, since "check the address" is what the
+  step rests on. An address is plain printable ASCII, with at most 64 characters before the @:
+  no letter that only looks like another, no mark that makes it read backwards, no comma. A
+  name can be in any script, without control characters or the marks that reorder text. The
+  page shows the address and the name each in a run of text of its own. A person whose address
+  has other letters in it cannot ask here.
+* The per-address index is written before the organisation's record, and only over the version
+  that was read, in both routes that write it. The index alone signs nobody in, so a failure
+  between the two writes leaves nothing half done, and two changes for one address at the same
+  moment cannot leave it a member of two organisations.
 * Registration is open to anyone too, and it had three ways around the same rule. They are
   closed with it, because a typed address proves nothing and only a session does:
   * An organisation that exists is edited only by one of its members, signed in. Typing its
@@ -72,7 +82,23 @@ Option 2.
 * Bad, because an organisation whose only member has left cannot let anyone in. The team then
   edits its record in storage, as it does the reviewers' list.
 * Registering a new organisation is still open to anyone: the proof of concept has no staff
-  approval of a registration. What this closes is joining an organisation that exists.
+  approval of a registration. What this closes is joining an organisation that exists. Two
+  things follow, and they matter more now that members hold the gate:
+  * Whoever registers an organisation's name first holds its gate. Until registrations are
+    approved, the team registers a partner's organisation itself, or checks who did.
+  * An address can be registered into a made-up organisation by anyone who types it. That
+    address then belongs to it ("one address, one organisation"), so its owner cannot be let in
+    anywhere else, and no route undoes it. The team mends the record in storage. The fix is to
+    make a registration take effect only once the emailed link has been opened.
+* Bad, because anyone can fill an organisation's 20 places with made-up requests, and a real
+  colleague is then refused until a member has declined them one by one. The team can empty
+  the list in storage.
+* When two members decide differently about one request at the same moment, letting in wins.
+* It is not retroactive. People who joined while joining was open stay members; their entry
+  says `added_by: "self"`.
+* Every deployed copy of the site shares the one registry. A preview of a pull request runs
+  that pull request's code, so a preview built before this change still offers the open join
+  until it is deleted.
 
 ## More Information
 

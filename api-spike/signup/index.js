@@ -43,7 +43,10 @@ module.exports = lib.guarded(async function (context, req) {
   // 1. An address belongs to one organisation. One that is a member of another is refused,
   //    whoever types it: otherwise anyone could move a member into an organisation of their own
   //    making, and that member would no longer reach their own.
-  const mine = await lib.getJson(lib.contactRel(contact));
+  //    The per-address index is read with its version, and written below only over what was
+  //    read here, so that two changes for one address at the same moment cannot both go through.
+  const index = await lib.getJsonWithEtag(lib.contactRel(contact));
+  const mine = index ? index.value : null;
   if (mine && mine.slug !== org.slug) {
     const theirs = await lib.getJson(lib.orgRel(mine.slug));
     if (theirs && lib.memberOf(theirs, contact)) {
@@ -77,12 +80,27 @@ module.exports = lib.guarded(async function (context, req) {
   const members = existing ? lib.membersOf(existing).map((m) => (String(m.email).toLowerCase() === contact ? { ...m, name: contact_name } : m)) : [{ email: contact, name: contact_name, added_at: now, added_by: "registration" }];
   const record = { organisation: org, contact: existing ? existing.contact : contact, contact_name: existing ? existing.contact_name : contact_name, members,
     registered_at: existing ? existing.registered_at : now, updated_at: now };
+  // The per-address index first. Alone it signs nobody in, so a failure after it leaves nothing
+  // half done. The other order could leave an organisation whose first member has no index
+  // entry: nobody could sign in to it, edit it or register it again.
+  if (!(await lib.putJsonIf(lib.contactRel(contact), { email: contact, slug: org.slug, updated_at: now }, index ? index.etag : null))) {
+    return lib.json(context, 409, { ok: false, message: `Something else changed for ${contact} at the same moment. Try again in a minute. Nothing saved.` });
+  }
   // An edit replaces the version that was read; a registration creates and never overwrites.
-  if (!(await lib.putJsonIf(lib.orgRel(org.slug), record, current ? current.etag : null))) {
+  let written;
+  try { written = await lib.putJsonIf(lib.orgRel(org.slug), record, current ? current.etag : null); }
+  catch (e) {
+    // The record could not be written at all. The index entry is put back as it was, or marked as
+    // pointing nowhere (the folder's key cannot delete), so that it does not name an organisation
+    // that was never written. If that fails too it is logged, and the first failure is the one said.
+    try { await lib.putJson(lib.contactRel(contact), mine || { email: contact, slug: "", updated_at: now }); }
+    catch (again) { context.log.error(again); }
+    throw e;
+  }
+  if (!written) {
     return lib.json(context, 409, { ok: false, message: `The record of ${org.name} changed at the same moment. Reload the page and try again. Nothing saved.` });
   }
   const saved_to = `${lib.BLOB_REL}/${lib.orgRel(org.slug)}`;
-  await lib.putJson(lib.contactRel(contact), { email: contact, slug: org.slug, updated_at: now });
   const link = lib.linkFor(req, contact);
   await lib.sendLink(contact, link, `<b>${org.name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</b> is ${existing ? "updated" : "registered"} on the damage analysis platform. This link signs you in so you can submit.`);
   context.log(`signup ${contact} for ${org.slug} (subscriber ${how})`);

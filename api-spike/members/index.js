@@ -31,9 +31,13 @@ async function decide(context, req, s, mine) {
   }
 
   // One address, one organisation. They may have registered or joined elsewhere since asking.
-  const elsewhere = await lib.registryFor(entry.email);
-  if (elsewhere && elsewhere.organisation.slug !== slug) {
-    return lib.json(context, 409, { ok: false, message: `${entry.email} has become a member of "${elsewhere.organisation.name}" since asking, and an address belongs to one organisation. Nobody was let in. Decline the request to remove it.` });
+  // The per-address index is read with its version, and written below only over what was read
+  // here: a registration or another decision for the same address at the same moment then fails
+  // instead of leaving the address a member of two organisations.
+  const index = await lib.getJsonWithEtag(lib.contactRel(entry.email));
+  const theirs = index && lib.SLUG.test(index.value.slug || "") && index.value.slug !== slug ? await lib.getJson(lib.orgRel(index.value.slug)) : null;
+  if (theirs && lib.memberOf(theirs, entry.email)) {
+    return lib.json(context, 409, { ok: false, message: `${entry.email} has become a member of "${theirs.organisation.name}" since asking, and an address belongs to one organisation. Nobody was let in. Decline the request to remove it.` });
   }
   // The organisation's record again, with its version: the write below replaces only what is read here.
   const current = await lib.getJsonWithEtag(lib.orgRel(slug));
@@ -47,20 +51,28 @@ async function decide(context, req, s, mine) {
   // written: if it cannot be reached, nobody is let in.
   try { await lib.ensureSubscriber(entry.email, entry.name); }
   catch (e) {
+    // Which kind of failure: the relay answered and refused (trying again will not help), it
+    // answered with an error of its own, or it could not be reached at all.
     context.log.error(e);
-    return lib.json(context, 502, { ok: false, message: `The mail relay could not be reached (${e.message.slice(0, 120)}), so nobody was let in. Try again in a minute.` });
+    const why = e.message.slice(0, 120), status = (why.match(/HTTP (\d)\d\d/) || [])[1];
+    const said = status === "4" ? "The mail relay refused the request" : status ? "The mail relay failed" : "The mail relay could not be reached";
+    return lib.json(context, 502, { ok: false, message: `${said} (${why}), so nobody was let in. ${status === "4" ? "Trying again will not help: tell the review team." : "Try again in a minute."}` });
   }
   const now = new Date().toISOString();
   // The index first. By itself it signs nobody in: the organisation's member list is the authority.
-  await lib.putJson(lib.contactRel(entry.email), { email: entry.email, slug, updated_at: now });
+  if (!(await lib.putJsonIf(lib.contactRel(entry.email), { email: entry.email, slug, updated_at: now }, index ? index.etag : null))) {
+    return lib.json(context, 409, { ok: false, message: `Something else changed for ${entry.email} at the same moment. Reload the page and decide again. Nobody was let in.` });
+  }
   rec.members = [...lib.membersOf(rec), { email: entry.email, name: entry.name, added_at: now, added_by: s.email }];
   rec.updated_at = now;
   if (!(await lib.putJsonIf(lib.orgRel(slug), rec, current.etag))) {
     return lib.json(context, 409, { ok: false, message: "The organisation's record changed at the same moment. Reload the page and decide again. Nobody was let in." });
   }
-  // They are a member now. If this write loses to someone asking at the same moment, the request
-  // stays in the record and is no longer shown or counted: a member is not waiting.
-  await close();
+  // They are a member now. Taking the request off the list is tidying up: if that write fails, or
+  // loses to someone asking at the same moment, the request stays in the record and is neither
+  // shown nor counted again, because a member is not waiting. It must not turn a person who was
+  // let in into an error, so a failure here is logged and the mail still goes.
+  try { await close(); } catch (e) { context.log.error(e); }
   const by = (lib.memberEntry(rec, s.email) || {}).name || "A member";
   let sent = true, why = "";
   try {
