@@ -30,7 +30,7 @@
 <div class="row"><div><label for="email">Email address</label><input type="email" id="email" placeholder="you@organisation.org" required autocomplete="email"></div><div><button class="btn" id="send" type="submit">Continue</button></div></div>
 </form>
 <p id="msg"></p>
-<div class="cont" id="goreg" hidden><span>Register as a provider? You can join an organisation that is already registered, or add a new one.</span><a class="btn" id="reglink" href="/form-spike/signup.html">Yes, continue</a><button class="btn btn-2" id="noreg" type="button">No, try another address</button></div>
+<div class="cont" id="goreg" hidden><span>Register as a provider? You can ask to join an organisation that is already registered, or add a new one.</span><a class="btn" id="reglink" href="/form-spike/signup.html">Yes, continue</a><button class="btn btn-2" id="noreg" type="button">No, try another address</button></div>
 </div>
 
 <p class="muted">Your files stay on the event's HDX crisis page; the form behind the link takes a link to your file and four answers about it. No password: a one-time link is emailed to the address you enter, and this browser then stays signed in for 30 days.</p>
@@ -58,7 +58,7 @@ $("req").addEventListener("submit", async (ev) => {
     const r = await fetch("/api/request-link", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
     const text = await r.text(); let d; try { d = JSON.parse(text); } catch { d = { ok: false, message: `non-JSON response (HTTP ${r.status}): ${text.slice(0, 200)}` }; }
     msg.className = d.ok ? (d.registered === false ? "bad" : "ok") : "bad"; msg.textContent = d.message;
-    if (d.ok && d.registered === false) { msg.textContent = "That address is not registered."; $("reglink").href = "/form-spike/signup.html?email=" + encodeURIComponent(email); $("goreg").hidden = false; }
+    if (d.ok && d.registered === false) { msg.textContent = "That address is not registered. If you asked to join an organisation, one of its members still has to let you in, and your sign-in link is emailed to you then."; $("reglink").href = "/form-spike/signup.html?email=" + encodeURIComponent(email); $("goreg").hidden = false; }
   } catch (e) { msg.className = "bad"; msg.textContent = "Request failed: " + e; }
   btn.disabled = false;
 });

@@ -16,7 +16,13 @@ table.subs a { color:var(--hdx-primary-6); }
 /* what was agreed before a crisis */
 .agreed { border-left:3px solid var(--hdx-primary-5); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 1.4rem; font-size:var(--hdx-fs-s); max-width:none; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
-.members li { margin:0 0 4px; font-size:13.5px; }
+.members li { margin:0 0 4px; font-size:13.5px; overflow-wrap:anywhere; }
+/* people who asked to join, waiting for a member to decide */
+.asked { border-left:3px solid var(--hdx-warning-5); background:var(--hdx-warning-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 1rem; font-size:13.5px; max-width:none; }
+.asked ul { list-style:none; margin:10px 0 0; padding:0; } .asked li { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 8px; }
+.asked li > span { min-width:0; overflow-wrap:anywhere; }
+.asked .btn { margin:0; font-size:13px; padding:5px 12px; height:auto; }
+#waitmsg { font-size:13px; margin:6px 0 1rem; } #waitmsg.bad { color:var(--hdx-error-6); } #waitnote a { text-decoration:none; margin:0; }
 @media (max-width:640px) { table.subs { font-size:12px; } }
 </style>
 </head><body><div class="wrap">
@@ -29,15 +35,16 @@ table.subs a { color:var(--hdx-primary-6); }
 
 <div id="body" hidden>
 <div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" href="/form-spike/signup.html">Edit organisation</a></div></div>
-<div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span></div>
+<div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span><span id="waitnote"></span></div>
 
 <div id="contract"></div>
 
 <h2>Submissions</h2>
 <div id="subs">loading …</div>
 
-<h2>Members</h2>
-<p class="help">Everyone who signed up under this organisation. Each of them can sign in with their own address and submit for it. A colleague joins by picking the organisation on the registration page; nobody adds anyone else.</p>
+<h2 id="members-h">Members</h2>
+<p class="help">Everyone who can sign in with their own address and submit for this organisation. A colleague asks to join by picking the organisation on the registration page, and any member lets them in here.</p>
+<div id="waiting"></div>
 <ul class="members" id="members"></ul>
 </div>
 </main></div>
@@ -45,13 +52,44 @@ table.subs a { color:var(--hdx-primary-6); }
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const api = async (url, opts) => { const r = await fetch(url, { cache: "no-store", ...(opts || {}) }); const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = { ok: false, message: `non-JSON response (HTTP ${r.status}): ${t.slice(0, 200)}` }; } return { status: r.status, ...d }; };
+const api = async (url, opts) => {
+  let r;
+  try { r = await fetch(url, { cache: "no-store", ...(opts || {}) }); }
+  catch (e) { return { ok: false, status: 0, message: `the request did not reach the site (${e.message})` }; } // said as a failure: never an empty answer, never a page that stops loading
+  const t = await r.text(); let d; try { d = JSON.parse(t); } catch { d = { ok: false, message: `non-JSON response (HTTP ${r.status}): ${t.slice(0, 200)}` }; } return { status: r.status, ...d }; };
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "";
 // Only a web address becomes a link. Earlier records hold whatever was typed into the long form.
 const linkCell = (u, label) => !u ? '<span class="muted">none</span>' : /^https:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : `<span class="muted">${esc(label)}: not a web link</span>`;
 let ME = null;
 function renderMembers(ms) {
-  $("members").innerHTML = ms.map((m) => `<li><b>${esc(m.name || "")}</b> ${esc(m.email)}${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""}</li>`).join("");
+  $("members").innerHTML = ms.map((m) => `<li><b><bdi>${esc(m.name || "")}</bdi></b> <bdi>${esc(m.email)}</bdi>${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""}</li>`).join("");
+}
+// People who asked to join this organisation: a member lets each in, or declines. The address
+// comes first, because the name is only what the person typed. Each is shown in a run of text of
+// its own (<bdi>), so that a name written right to left cannot change how the address reads. `said` is what the last decision
+// answered. A failure to load is said as one, never shown as "nobody is waiting".
+let WAITING = [], ORG_NAME = "";
+function renderWaiting(d, said) {
+  const note = said ? `<div id="waitmsg" class="${said.ok ? "" : "bad"}">${esc(said.message)}</div>` : "";
+  if (!d.ok) {
+    WAITING = []; $("waitnote").innerHTML = "";
+    $("waiting").innerHTML = `<div class="asked"><span class="chip chip-warn">could not load who is waiting to join</span> ${esc(d.message || `HTTP ${d.status}`)}</div>${note}`;
+    return;
+  }
+  WAITING = d.waiting;
+  const n = WAITING.length;
+  $("waitnote").innerHTML = n ? `<a class="chip chip-warn" href="#members-h">${n} ${n === 1 ? "person is" : "people are"} waiting to join</a>` : "";
+  if (!n) { $("waiting").innerHTML = note; return; }
+  const rows = WAITING.map((w, i) => `<li><span><b><bdi>${esc(w.email)}</bdi></b> <bdi>${esc(w.name || "")}</bdi> <span class="muted">asked ${esc(fmtDate(w.asked_at))}</span></span>
+    <button class="btn" data-i="${i}" data-decision="let_in">Let in</button><button class="btn btn-2" data-i="${i}" data-decision="decline">Decline</button></li>`).join("");
+  $("waiting").innerHTML = `<div class="asked"><b>Waiting to join.</b> Let in only people you know work with you: a member can submit for ${esc(ORG_NAME)} and change its details. The name is what the person typed, so check the address.<ul>${rows}</ul></div>${note}`;
+}
+async function decideJoin(w, decision) {
+  for (const b of $("waiting").querySelectorAll("button")) b.disabled = true;
+  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: w.email, decision }) });
+  if (d.members) renderMembers(d.members);
+  // a refused decision changed nothing: the list is read again, and what was answered stays on the page
+  renderWaiting(d.ok ? d : await api("/api/members"), { ok: d.ok === true, message: d.message || `HTTP ${d.status}` });
 }
 // A delivery is awaiting review until a reviewer accepts it or returns it with a note.
 function reviewCell(v) {
@@ -126,6 +164,9 @@ function renderSubs(d) {
   if (d.reviewer === true) $("reviewlink").innerHTML = '<a class="btn btn-2" href="/form-spike/review.html">Review queue</a>';
   else if (d.reviewer === null) $("reviewlink").innerHTML = `<span class="chip chip-warn">reviewer list unreadable</span> <span class="muted">${esc(d.reviewer_error || "")}</span>`;
   renderMembers(d.members || []); $("body").hidden = false;
+  ORG_NAME = d.org.name;
+  $("waiting").addEventListener("click", (e) => { const b = e.target.closest("button[data-decision]"); if (b) decideJoin(WAITING[Number(b.dataset.i)], b.dataset.decision); });
+  renderWaiting(await api("/api/members"));
   renderContract(await api("/api/contract"));
   renderSubs(await api("/api/submissions"));
 })();
