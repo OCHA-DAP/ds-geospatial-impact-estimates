@@ -54,6 +54,7 @@ nothing more.
   It is unticked, so that a contract is always set on purpose: a file with an unusual layout
   would otherwise set the starting answers for every later delivery. The delivery is saved
   first and is never undone if the contract cannot be saved; the page says which was saved.
+  Like any save, it does not go over a change made while the form was open.
 * Two other ways to do that were not chosen. Saving a first delivery's answers automatically
   leaves the partner no choice. Offering it only once the job has checked the answers against
   the file would prove the contract on a real file, but setting one would then wait for the job.

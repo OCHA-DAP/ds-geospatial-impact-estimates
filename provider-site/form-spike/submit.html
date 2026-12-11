@@ -164,7 +164,7 @@ const lookLink = hdxLookup($("link"), $("linkmsg")), lookArea = hdxLookup($("are
 const later = (fn) => { let wait; return () => { clearTimeout(wait); wait = setTimeout(fn, 400); }; };
 $("link").addEventListener("input", later(lookLink));
 $("area").addEventListener("input", later(lookArea));
-$("area").addEventListener("focus", () => { document.querySelector('input[name="analysed"][value="area"]').checked = true; });
+$("area").addEventListener("focus", () => { document.querySelector('input[name="analysed"][value="area"]').checked = true; showKeep(); }); // question 4 changes here without a key being pressed
 
 // Question 3 asks one way for categories and another for numbers: only the chosen way is shown.
 function showKind() {
@@ -214,9 +214,11 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (RECORDING) return record();
   $("go").disabled = true;
+  showKeep(); // the offer as it stands for the answers being sent
+  const keep = keeping();
   let r;
   try {
-    r = await api("/api/submit", { ...typed(), ...(CORRECTS ? { from: CORRECTS } : {}), ...(keeping() ? { keep_as_contract: true } : {}) });
+    r = await api("/api/submit", { ...typed(), ...(CORRECTS ? { from: CORRECTS } : {}), ...(keep ? { keep_as_contract: true, contract_seen: CONTRACT_VERSION } : {}) });
   } catch (e) {
     $("go").disabled = false;
     return say("bad", e.status === 400 ? e.message : `Not submitted: ${e.message}`);
@@ -224,13 +226,15 @@ $("form").addEventListener("submit", async (event) => {
   for (const id of ["form", "again"]) $(id).hidden = true;
   $("received").hidden = false;
   // What became of the data contract, when the box was ticked. The delivery is saved either way.
-  const contract = !r.contract ? null : r.contract.saved
+  // The box was ticked and the answer says nothing about the contract: that is "not saved" too, never silence.
+  const about = r.contract || (keep ? { saved: false, message: "The site did not say what became of it. Look on your organisation page." } : null);
+  const contract = !about ? [] : [about.saved
     ? h("p", null, "These answers are now your organisation's data contract. Its next delivery starts from them.")
-    : h("p", { class: "msg bad" }, `Your data contract was not saved: ${r.contract.message} The delivery itself is saved. You can set the contract from your organisation page.`);
+    : h("p", { class: "msg bad" }, `Your data contract was not saved. ${about.message || "No reason was given."}`)];
   $("received").replaceChildren(
     h("h2", null, "Received"),
     h("p", null, "Your delivery is saved and is on your organisation page."),
-    contract,
+    ...contract,
     h("p", null, "Your answers are checked against the file at the job's next run, which is started by hand for now. Your organisation page shows where the delivery stands. If an answer does not fit the file, it says why and you can correct it from there."),
     h("p", null, "A reviewer then accepts the delivery, or returns it with a note."),
     h("p", null, h("a", { class: "btn", href: "/form-spike/dashboard.html" }, "Back to your organisation page")));
@@ -264,11 +268,14 @@ const CONTRACT_BOXES = ["column", "damaged", "not_damaged", "not_assessed", "whe
 // organisation has no contract, and when these answers differ from the one it has. It starts
 // unticked: a contract is set on purpose. The server saves it with the delivery.
 let CONTRACT; // what was typed for the organisation's contract; null when it has none; undefined while that is not known
+let CONTRACT_VERSION = 0; // which version of it this page is showing, 0 for none: sent with the tick
 // The answers a contract holds, as typed, without the boxes the chosen kind does not use.
 const contractPart = (t) => JSON.stringify(!t.column ? ["", t.analysed]
   : t.kind === "threshold" ? [t.column, t.kind, t.when, t.threshold, t.analysed] : [t.column, t.kind, t.damaged, t.not_damaged, t.not_assessed, t.analysed]);
 function showKeep() {
-  const offer = !RECORDING && (CONTRACT === null || (CONTRACT !== undefined && contractPart(typed()) !== contractPart(CONTRACT)));
+  // With a contract, the offer waits until question 4 is answered: an empty form "differs" from it too.
+  const t = typed();
+  const offer = !RECORDING && (CONTRACT === null || (CONTRACT !== undefined && t.analysed !== "" && contractPart(t) !== contractPart(CONTRACT)));
   $("keepbox").hidden = !offer;
   if (!offer) $("keep").checked = false;
   $("keepwords").textContent = CONTRACT ? "These answers differ from your data contract. Tick to make them the contract: your organisation's next delivery then starts from them."
@@ -283,6 +290,7 @@ async function startFromContract() {
   try { got = await api("/api/contract"); }
   catch (e) { return $("agreed").replaceChildren(h("p", { class: "msg bad" }, `Your data contract could not be loaded (${e.message}). Answer questions 2 to 4 by hand, or reload the page. Keeping these answers as the contract is not offered until it loads.`)); }
   CONTRACT = got.contract ? got.contract.typed : null;
+  CONTRACT_VERSION = got.version;
   if (!got.contract) return showKeep(); // there is none: the questions are answered by hand
   fill(got.contract.typed, CONTRACT_BOXES);
   $("agreed").replaceChildren(h("div", { class: "agreed" }, h("b", null, "Filled in from your data contract. "),
@@ -293,7 +301,7 @@ async function startFromContract() {
 // A correction starts from the delivery's own answers, not the contract's. The contract is still
 // read, only to know whether to offer keeping these answers as it.
 async function contractForKeep() {
-  try { const got = await api("/api/contract"); CONTRACT = got.contract ? got.contract.typed : null; }
+  try { const got = await api("/api/contract"); CONTRACT = got.contract ? got.contract.typed : null; CONTRACT_VERSION = got.version; }
   catch (e) { $("agreed").replaceChildren(h("p", { class: "msg warn" }, `Your data contract could not be loaded (${e.message}), so this page does not offer to keep these answers as the contract.`)); }
   showKeep();
 }

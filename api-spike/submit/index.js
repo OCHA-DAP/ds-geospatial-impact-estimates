@@ -52,16 +52,22 @@ module.exports = lib.guarded(async function (context, req) {
   catch (e) { context.log.error(e); return lib.json(context, 502, { ok: false, message: `Could not write the record to blob storage (${e.message.slice(0, 120)}). Nothing saved.` }); }
   // "Keep these answers as our data contract": a tick on the form, and only a tick. The delivery
   // is saved by now and stays saved whatever happens here. A failure is not thrown: an error
-  // would make the provider submit the delivery a second time. It is said in the answer, and
-  // the page says it.
+  // would make the provider submit the delivery a second time. What happened is said in the
+  // answer, in words written for the provider. What was raised goes to the log and not to them.
+  // `contract_seen` is the version of the contract the form was showing (0 for none): with it,
+  // the answers are not saved over a change a colleague made while the form was open.
   let contract;
   if (body.keep_as_contract === true) {
+    const seen = Number.isInteger(body.contract_seen) && body.contract_seen >= 0 ? { seen: body.contract_seen } : {};
     try {
-      contract = (await contracts.save(org.slug, contractFrom(body), s.email)) ? { saved: true }
-        : { saved: false, message: "Someone else saved your organisation's data contract at the same moment." };
+      const done = await contracts.save(org.slug, contractFrom(body), s.email, { as: "member", ...seen });
+      contract = done.saved ? { saved: true }
+        : { saved: false, message: done.why === "changed" ? "A colleague changed it while this form was open. Look at it on your organisation page."
+          : "Someone else saved it at the same moment. Look at it on your organisation page." };
     } catch (e) {
       context.log.error(e);
-      contract = { saved: false, message: e.message.slice(0, 200) };
+      contract = { saved: false, message: e instanceof contracts.Unreadable ? "Its record cannot be read, and only the review team can repair it. Tell them."
+        : "It could not be written just now. Set it from your organisation page." };
     }
   }
   lib.json(context, 200, { ok: true, saved_to, received_at: record.received_at, submitted_by: s.email, organisation: org.slug, ...(contract ? { contract } : {}) });

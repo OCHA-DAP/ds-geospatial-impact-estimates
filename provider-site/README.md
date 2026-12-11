@@ -49,7 +49,9 @@ record holds only checked fields: `form.version` (2), `form.event`, `form.url`,
   contract. The form shows the box when the organisation has no contract, or when the answers
   differ from it. The delivery is written first and is never undone. The reply's `contract` is
   `{ saved: true }`, or `{ saved: false, message }` when the contract could not be saved, and
-  the page says which of the two was saved.
+  the page says which of the two was saved. `message` is a sentence written for the provider;
+  what was raised goes to the log. The form also sends `contract_seen`, the version of the
+  contract it was showing, so the answers are not saved over a change made while it was open.
 - **The events offered** are those whose status in `events.yaml` is `active` or `rehearsal`.
   The API cannot read that file once deployed, so it carries a copy,
   `api-spike/shared/events.json`. A test fails the deploy when the two differ.
