@@ -167,3 +167,11 @@ The limit that applies to the API package is the 100 MB above. Their conclusion 
   runs on Python 3.11, and a way to contain a crafted file. The one way tried, a different
   user, is not available on the built-in API. It would cover vector files only.
 * The test code is in pull request #208 (`spike-read/`), closed and never merged.
+
+### Changed on 2026-12-10
+
+The provider no longer confirms on a later visit. They give four answers with the link, in one
+sitting, and the job checks those answers against its reading of the file (ADR-0051, on pull
+request 214). What this record decides is unchanged: a provider's file is read only by the job,
+by a part of it that holds no key, and reading inside the provider site stays parked. The wait
+this record accepted is now the wait for the result, not for a page to confirm on.

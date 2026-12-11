@@ -1,14 +1,17 @@
 # Damage Analysis Platform: from a provider's link to the viewer, with no code per provider
 
-**Date:** 2026-12-08
-**Status:** approved 2026-12-08, with licences treated as open. Build order as written:
-the reader first. Nothing is built from it yet.
+**Date:** 2026-12-08, changed 2026-12-10
+**Status:** approved 2026-12-08, with licences treated as open. Changed on 2026-12-10 after
+a try-out of the provider pages: see "Changed on 2026-12-10". The changes are proposed until
+the product owner has read them here. Built so far: the reader, the generic step for
+polygons, points and ids, and the provider pages (pull requests 210 to 212, 214 and 215).
 **Driver:** issue #187. The provider side works up to an accepted delivery: register, sign
 in, submit, review. Nothing processes a delivery. The Venezuela pipeline is hand-written
 modules for nine fixed sources, and it cannot fill an event one source at a time. This
 document designs what replaces it for new deliveries. A delivery is described by a short
-**specification** that code proposes and the provider confirms, and one generic step turns
-any such delivery into what the viewer shows.
+**specification**, built from a few answers the provider gives and checked against what
+code reads from the file, and one generic step turns any such delivery into what the viewer
+shows.
 
 Builds on the [provider registry design](2026-11-27-provider-registry-design.md) (approval
 model, delivery states) and on ADR-0044, ADR-0047 and ADR-0048. Companion decision:
@@ -17,9 +20,9 @@ model, delivery states) and on ADR-0044, ADR-0047 and ADR-0048. Companion decisi
 ## Intent
 
 When a provider submits a delivery, the platform processes it with no one writing code for
-that provider. The provider gives one link to a file on HDX. A job reads the file and the
-HDX record, fills in everything it can, and the provider confirms the few things only they
-know, above all what "damaged" means in their file. The delivery is then placed on the
+that provider. The provider gives one link to a file on HDX and the few things only they
+know, above all what "damaged" means in their file. A job reads the file and the HDX
+record and checks those answers against it. The delivery is then placed on the
 reference buildings and built into map layers that only the provider and the reviewers can
 see. A reviewer's accept puts it on the development viewer. The public viewer stays behind
 the existing publish step.
@@ -38,21 +41,44 @@ These are the product owner's decisions, with their dates. The design takes them
 | Visibility: a delivery is processed into a preview that only its provider and the reviewers see. A reviewer's accept puts it on the development viewer. The public viewer stays behind the publish step. | 2026-12-07 |
 | Forms hold the fewest fields possible. Anything code can work out from the file or the HDX record is shown, never typed. | 2026-12-07 |
 | Sign-up asks for name, organisation and email. | 2026-12-07 |
-| What code fills in, the provider confirms. Nothing guessed goes into a number unconfirmed. The delivery is one typed link plus at most five confirmations. | 2026-12-07 |
+| What code fills in, the provider confirms. Nothing guessed goes into a number unconfirmed. The delivery is one typed link plus at most five confirmations. **Changed 2026-12-10:** the provider types the answers and code checks them; still nothing guessed goes into a number. | 2026-12-07 |
 | Files come from HDX only. Providers who are not there yet get help to publish there. | 2026-12-07 |
 | No file uploads, ever: links only. | 2026-11-20 |
-| No new emails. The page shows what was found and the provider confirms there. | 2026-12-08 |
+| No new emails. The page shows what was found and the provider confirms there. **Replaced 2026-12-10** by one email per outcome. | 2026-12-08 |
 | For the proof of concept the file is read by a job, and the provider sees the result later, not while filling in the form. Reading inside the provider site is parked (ADR-0049). | 2026-12-08 |
 | Providers are approved before they can submit, as the provider registry design sets out (its decision 3). Designed, not built, and not part of this document. | 2026-11-27, restated 2026-12-08 |
 | Licences are not checked for now: every delivery is treated as open. A gate is built later if one is needed. | 2026-12-08 |
+| The provider answers four questions with the link, in one sitting. The job checks the answers against the file, and a wrong one comes back to be corrected. The link-then-confirm route is parked, not dropped (ADR-0051). | 2026-12-10 |
+| An organisation can have a data contract: three of the four answers, agreed before a crisis and recorded by staff. It fills in the form. It is optional, and an area's link is still given with each delivery (ADR-0052). | 2026-12-10 |
+| One email per outcome: ready to preview, or needs a correction. | 2026-12-10 |
+| The provider pages go on the site before the job exists. Until the job runs, a delivery says "received" and a reviewer decides. | 2026-12-10 |
+
+## Changed on 2026-12-10
+
+A try-out ran both routes on the real reader and the real generic step, and the product
+owner used them. Three things changed. The sections below describe the design as it now
+stands, and say where they differ from what was approved on 2026-12-08.
+
+- **Answers in one sitting.** The form takes the link and four typed answers. The approved
+  route (the link alone, then a confirmation page filled in from the reading) always takes a
+  second visit after a wait. It is parked, and its sketch is kept under "What the provider
+  does". What it needs, the reader, is built and is what the job uses to check the answers.
+- **A data contract.** A partner met before a crisis does not retype what was agreed.
+- **An email per outcome.** With one sitting, the provider is not on the page when the
+  result arrives, so the site tells them.
+
+What did not change: a provider's file is opened only by the job's key-less part (ADR-0049),
+nothing about a delivery reaches a viewer before a reviewer accepts it, and no number rests
+on an answer that was not checked against the file.
 
 ## Goals
 
 1. A delivery from a provider nobody has written code for reaches the preview with no code
    change.
-2. The provider types one link, comes back once, and confirms at most five things.
+2. The provider types one link and four answers in one sitting. They come back to look at
+   the preview, or to correct an answer the file contradicts.
 3. Every number on a viewer rests on facts read from the file and answers the provider
-   confirmed. Nothing rests on a guess.
+   gave, checked against the file. Nothing rests on a guess.
 4. A reviewer's accept is the only step between the preview and the development viewer.
 5. An event fills one delivery at a time. No delivery needs another one to be processed.
 6. Every failure has a name that the provider and the reviewer can see. Nothing is shown
@@ -70,7 +96,7 @@ These are the product owner's decisions, with their dates. The design takes them
 - UN sign-in, the registry's move to Postgres, the approval screens, and the provider API's
   move to Python. Those belong to the provider registry design and ADR-0044.
 - Changes to the public viewer or to the publish step.
-- Notifications.
+- Notifications other than the one email per outcome.
 
 ## Anti-goals
 
@@ -86,44 +112,92 @@ The work has failed, even if it runs, when any of these is true:
 
 ## What the provider does
 
-Two short visits. The numbers in this sketch are invented.
+One sitting. The numbers in this sketch are invented.
 
 ```
 1. Submit a delivery
-   Link to your file on HDX  [ https://data.humdata.org/dataset/…/resource/…  ]  [ Submit ]
+   Link to your file on HDX   [ https://data.humdata.org/dataset/…/resource/…  ]
+                              building_damage.gpkg · GeoPackage · 2.6 MB · stored by HDX
+   1  Which event is this for?            [ Venezuela rehearsal     v ]
+   2  Which column holds the damage?      [ damage_class ]
+   3  What do that column's values mean?
+        (o) categories   damaged [ destroyed, major ]  not damaged [ none ]  not assessed [  ]
+        ( ) numbers      damaged when the value is [ at least v ] [      ]
+   4  Which buildings were analysed?
+        ( ) the buildings in the file
+        (o) every building inside an area  [ link to the area file on HDX ]
+        ( ) neither is known
+   [ Submit ]
 
-   -> Received. We are reading your file, which takes a few minutes.
-      This page updates by itself. Your organisation page shows it too.
+   -> Received. You can close this page. An email tells you when it is ready to preview,
+      or when an answer needs a correction.
 
 2. Your organisation page
-   Delivery                        State
-   building_predictions.gpkg       Needs your confirmation     [ Open ]
-   damage_points.geojson           Reading (submitted 14:02)
-   footprints_v2.gpkg              Preview ready               [ Open ]
-   summary_by_district.csv         Could not be read: totals per district, no shapes
+   Delivery                    State
+   building_damage.gpkg        Processing: checking your answers
+   damage_points.geojson       Processing: placing it on the building map
+   footprints_v2.gpkg          Preview ready                            [ Open ]
+   damage_points.csv           Could not be processed: the file has no
+                               column named damage_grad                 [ Correct your answers ]
 
-3. Confirm (one page)
-   What we found   GeoPackage, 10,400 building polygons, published on HDX by <organisation>, CC BY
-   Event           [ Venezuela earthquake      v ]   the file lies inside it
-   Damage is in    [ damaged                   v ]   the only column that fits
-   Counts as damaged
-                   value   rows
-                   1       1,300    (o) damaged  ( ) not damaged  ( ) not assessed
-                   0       9,100    ( ) damaged  (o) not damaged  ( ) not assessed
-   What was analysed
-                   (o) the area in valid_area_mask.geojson, found beside your file
-                   ( ) every row is a building that was assessed
-                   ( ) not stated
-   [ Confirm ]
-
-   -> Confirmed. We are placing your delivery on the map. The preview will appear here.
-
-4. Preview (you and the reviewers only)
-   a map of the delivery, "1,300 damaged of 10,150 analysed buildings", and what you confirmed
+3. Preview (you and the reviewers only)
+   a map of the delivery, "1,300 damaged of 10,150 analysed buildings", and what you answered
 ```
 
-Between the visits nothing reminds the provider: there is no email. The organisation page
-is where they see that a delivery needs them.
+An answer can be wrong: a column the file does not have, a value the column does not hold.
+The job finds that when it reads the file. The delivery then says why, an email says so, and
+"Correct your answers" opens the same form with what was typed. The correction is a new
+delivery that names the one it corrects. No record is rewritten.
+
+**A data contract** (ADR-0052) spares a partner we met before a crisis from typing questions
+2 to 4 each time. Staff record what was agreed, once per organisation. That organisation's
+form then arrives with those three answers filled in and a note saying so. The partner can
+change any of them for one delivery, and the answers are checked like any others. When an
+area was agreed, its link is still given with each delivery, because each delivery has its
+own area file. A contract is optional: a partner who arrives during a crisis answers the four
+questions.
+
+### From a link to a preview: who does what, and where it is kept
+
+Every path below is under the registry folder on development storage,
+`projects/ds-geospatial-impact-estimates/spike/submissions/` in the account `imb0chd0dev`.
+`<delivery>` is a delivery's own path, `<date>/<organisation>_<event>_<time>`.
+
+| # | Who | Does what | How long | What is written |
+|---|---|---|---|---|
+| 0 | Staff, with the partner. Optional, before a crisis | Record the data contract | Minutes | `_contracts/<organisation>.json` |
+| 1 | The provider, on the site | Pastes the link, answers the four questions, submits | A minute or two | `<delivery>.json`: the link, the answers, what was typed. Never rewritten |
+| 2 | The job's Plan part, holding the folder's key | Finds the deliveries nothing has taken yet and marks each as taken | Seconds, once the next run starts | `_states/<delivery>.json`: "checking your answers" |
+| 3 | The job's Read part, holding no key | Downloads the file from HDX, reads it, checks the answers against the reading, builds the specification, marks each row damaged, not damaged or not assessed | Seconds to a few minutes | Nothing in storage. It hands the reading, the specification and the marked rows to the next part as files |
+| 4 | The job's Write part, holding the folder's key | Stores what the Read part made. If an answer does not fit the file, the delivery stops here with the reason | Seconds | `_work/<delivery>/reading.json`, `spec.json`; `_states/<delivery>.json`: "placing it on the building map", or "could not be processed" with the reason |
+| 5 | The job's Write part, also holding a key that reads the event's buildings | Places the marked rows on the reference buildings, counts per admin unit, builds the preview map | A minute or two | `_work/<delivery>/buildings.parquet`, `facts.parquet`, `preview.pmtiles`, `summary.json`; `_states/<delivery>.json`: "preview ready" |
+| 6 | The site | Emails the provider: ready to preview, or needs a correction | At once | The state records that the mail was sent |
+| 7 | The provider | Opens the preview, or corrects the answers | | A correction is a new `<delivery>.json` naming the one it corrects |
+| 8 | A reviewer | Accepts, or returns with a note | | `_reviews/<delivery>.json` |
+| 9 | The job, at its next run | Rebuilds the event from every accepted delivery | Minutes | `gold/` and `platinum/`, with the working key |
+
+Measured in the try-out on 2026-12-10, on a laptop, with the job started at once: a misspelt
+column came back in 8 seconds, and a delivery reached "preview ready" in 79 to 103 seconds. On
+the site the wait for the next scheduled run comes on top (see "The job").
+
+Steps 2 to 4 need only the folder's key, which exists. Step 5 needs read access to the event's
+buildings and admin boundaries. Step 9 needs the working key. How step 6 is triggered (the job
+asks the site, which holds the mail relay's key) is not designed yet.
+
+### Parked: the link alone, then a confirmation
+
+The route approved on 2026-12-08 asks for the link alone. The job reads the file, and the
+provider comes back to a page filled in from the reading: the event the file lies inside, the
+one column that fits, each value with its row count to mark as damaged, not damaged or not
+assessed, and the area file found beside the product. They confirm, and the job places the
+delivery.
+
+It asks the least of the provider and cannot be answered wrongly, because every choice comes
+from the file. It was parked on 2026-12-10 because it always takes two visits, with a wait in
+between (ADR-0051). Its reader is built and is the same one the job uses. It remains the
+better route for a provider who does not know their own file well.
+
+### The link is checked at once
 
 One thing does happen at once. When the link is typed, the page itself asks HDX's public
 record for that file and shows its name, format and size, or says what is wrong with the
@@ -167,8 +241,9 @@ What it proposes, never decides:
 - The event, when the file's extent overlaps the box of exactly one event that takes
   deliveries. The box in the event registry is a rough hint, so a file outside every box is
   not refused: the provider picks the event and the reviewer sees the mismatch. The reading
-  carries the list of events that take deliveries, read from the event registry, so the
-  confirmation page keeps no copy of that list.
+  carries the list of events that take deliveries, read from the event registry. The form
+  needs that list before any reading exists, so the site's API carries a copy of it, which a
+  test keeps equal to the registry.
 
 What it refuses, with the reason: a picture (colour bands, not values), totals per district
 with no shapes, a table with neither coordinates nor ids, a kind of file not built yet.
@@ -183,7 +258,7 @@ the product in all 6 datasets that have one. What "damaged" means could not be s
 code in several, and no further rule fixes that: in one product a 0/1 column's zeros mean
 "possible damage"; one has no damage column because every row is a damaged building; in one
 a column named `damaged` counts volunteer votes; one ships three alternative flags. That is
-why the provider confirms.
+why the provider is asked.
 
 The record of that inspection is kept out of this public repository on purpose. It is in
 the maintainer's clone, in the main checkout and not in worktrees, at
@@ -192,19 +267,28 @@ lists the 28 files with their HDX ids, `report.json` holds what was found for ea
 `interrogate.py` is the throwaway code. The two files it got wrong hold hexagonal grid
 cells, which a size rule took for building footprints.
 
-## What the provider confirms
+## What the provider answers
 
-At most five things. Which ones appear depends on the kind of file.
+Four things, typed with the link. A fifth is designed and not asked yet. (This section was
+"What the provider confirms" until 2026-12-10. On the parked route the same items are
+confirmations, each proposed from the reading: the last column says what the page proposed.)
 
-| # | Confirmation | When it appears | What the page proposes |
+| # | Answer | How it is given | On the parked route, what the page proposes |
 |---|---|---|---|
-| 1 | The event | Always | The event whose box the file overlaps, when there is exactly one |
-| 2 | Where damage is | Files with columns | The one column that fits, or a choice; or "every row is a damaged building" when none fits |
-| 3 | What counts as damaged | Always | Flag or classes: the values with their counts, each marked damaged, not damaged or not assessed. Score: a threshold and its direction |
-| 4 | What was analysed | Always | The area file found beside the product; or "every row is a building that was assessed"; or "not stated" |
-| 5 | How this relates to what the organisation delivered before for the event | Only when the organisation already has a delivery for the event | A separate product, an update of an earlier one, or a replacement for it: see the [versions design](2026-12-08-delivery-versions-design.md) |
+| 1 | The event | Chosen from the events that take deliveries | The event whose box the file overlaps, when there is exactly one |
+| 2 | Where damage is | The column's name, typed. Empty when every row is a damaged building | The one column that fits, or a choice; or "every row is a damaged building" when none fits |
+| 3 | What counts as damaged | Categories: each value typed as damaged, not damaged or not assessed. Numbers: a threshold, and whether a building is damaged at least or at most at it | The values with their counts, each to mark. Score: a threshold and its direction |
+| 4 | What was analysed | The rows of the file; or an area file in the same HDX dataset, by its link; or not known | The area file found beside the product; or "every row is a building that was assessed"; or "not stated" |
+| 5 | How this relates to what the organisation delivered before for the event | Not asked yet. Every delivery is recorded as starting a line of its own | A separate product, an update of an earlier one, or a replacement for it: see the [versions design](2026-12-08-delivery-versions-design.md) |
 
-For a raster, confirmations 2 and 3 become: which band, which pixel values or threshold
+The site refuses, at once, what cannot be right whatever the file holds: no link, a link that
+is not one file on HDX, an event that takes no deliveries, a question left open, a value typed
+twice. The job checks the rest against its reading of the file: the column exists, every
+value the column holds is marked and no value is typed that it does not hold, a threshold lies
+inside the column's range, the area file is one found beside the file. The first answer that
+does not fit stops the delivery, with the reason.
+
+For a raster, answers 2 and 3 become: which band, which pixel values or threshold
 count as damaged, and whether empty pixels mean "not analysed" or "nothing found". The
 raster's filled area is not assumed to be the analysed area.
 
@@ -245,9 +329,11 @@ specification
 
 Rules:
 
-- The site builds it from the provider's answers and checks every answer against the stored
-  reading: the column exists, the values are among the column's values, the event takes
-  deliveries. A specification that does not fit its reading is refused when submitted.
+- The job builds it from the provider's answers and its reading of the file, and checks
+  every answer against the reading: the column exists, the values are among the column's
+  values, the event takes deliveries. Answers that do not fit the reading stop the delivery
+  with the reason, and no specification is stored. (As approved on 2026-12-08, the site built
+  it when the provider confirmed. The site never has the reading now.)
 - It holds no person's name or address. Who submitted it stays in the registry record.
 - It is never edited. A correction is a new delivery that replaces the earlier one.
 - The generic step trusts nothing in it without checking it against the file again.
@@ -256,9 +342,10 @@ Rules:
 
 A delivery with a specification is processed alone, in three parts.
 
-**1. Normalise.** The file is fetched again and its size and checksum are compared with the
-specification. A different file stops here: the delivery returns to "needs your
-confirmation" with a new reading, and says the file on HDX changed. Each answer is checked
+**1. Normalise.** The file's size and checksum are compared with the specification. In one
+run of the job the same download is read and normalised, so they match. When a file is
+fetched a second time (a later re-run, or the parked route), a different file stops here:
+the delivery is read again from the start, and says the file on HDX changed. Each answer is checked
 against the file. The output is one table in a fixed shape: one row per delivered feature
 with its shape, its class (damaged, not damaged, not assessed) and its reference-building
 id when the file carries one. The area file, when there is one, becomes one table of shapes.
@@ -282,10 +369,10 @@ pipeline already keeps per event. The rules are the ones the adapters use today:
 | Raster of values | The value under each reference building's centre | LIST. Later slice |
 | Areas and grid cells | Later slice | |
 
-The analysed set follows confirmation 4. An area file: the reference buildings whose centre
+The analysed set follows answer 4. An area file: the reference buildings whose centre
 lies in the area. The rows themselves: the reference buildings matched by a row marked
 damaged or not damaged. Not stated: none. A building matched by a row marked not assessed is
-never in the analysed set, whichever of the three was confirmed.
+never in the analysed set, whichever of the three was given.
 
 When rows carry ids and fewer than 95% match: rows that also have shapes are placed by
 their shapes, and the result and the preview say that the ids were not used and what share
@@ -325,7 +412,7 @@ reads.
 - **The provider site serves the preview** through its API, after checking the session: the
   provider's own organisation, or a reviewer. The preview page is small: a map of the
   delivery on the reference buildings, the analysed area's outline, the counts, and what was
-  confirmed. The reviewer's queue links to it.
+  answered. The reviewer's queue links to it.
 - **Accept** uses the existing review gate. At the job's next run the event is rebuilt from
   every accepted delivery: the per-delivery facts are joined into the event's gold, and
   platinum is built from that. The development viewer reads platinum (ADR-0047).
@@ -379,11 +466,16 @@ Each run does whatever is waiting:
 
 | Job | Holds | Does |
 |---|---|---|
-| Plan | A key that reads the registry folder | Lists deliveries that need a reading, a processing or an event rebuild. Passes on a work list: a number per delivery that says nothing about it, with HDX ids, checksums and confirmed answers. No name, no address, no organisation |
-| Read | No key | Runs the reader for new deliveries, and normalises confirmed ones. Hands its results on as files |
-| Write | The registry folder's key and a working key | Stores readings and results beside the deliveries. Places, builds previews, rebuilds events with newly accepted deliveries |
+| Plan | The registry folder's key | Lists deliveries that nothing has taken yet, and events to rebuild. Marks each delivery as taken. Passes on a work list: a number per delivery that says nothing about it, with its HDX link and its answers. No name, no address, no organisation |
+| Read | No key | For each delivery on the list: downloads the file from HDX, reads it, checks the answers against the reading and builds the specification, and marks each row. Hands its results on as files |
+| Write | The registry folder's key, a key that reads the event's buildings and, for rebuilds, a working key | Stores readings, specifications and states beside the deliveries. Places, builds previews, rebuilds events with newly accepted deliveries |
 
-- **The wait.** The provider's wait for a reading is the time to the next scheduled run,
+The numbered steps, with what each writes and where, are under "From a link to a preview".
+A delivery's path holds its organisation's key, so the work list never carries the path: the
+number stands for it, and only the parts that hold the folder's key can turn one into the
+other.
+
+- **The wait.** The provider's wait for a result is the time to the next scheduled run,
   plus how late that run starts, plus the run. GitHub's shortest schedule is every 5
   minutes. Measured on 2026-12-08: a run that read three files took 22 to 32 seconds from
   its start to its end (5 runs). How late scheduled runs start, from this repository's
@@ -395,15 +487,19 @@ Each run does whatever is waiting:
   minutes" is the expectation, and slice 4 measures the real figure in working hours. If
   minutes prove too slow, the site can start the run itself, which needs one new key in the
   site (ADR-0049).
-- **Keys.** The registry folder's key exists and is limited to that folder. The working key
-  is new: one key, or a few, that together can write `bronze`, `silver`, `gold` and
-  `platinum` and cannot write `gold-prod` or `platinum-prod`. The maintainer mints it. Until
-  it exists, the write part is run by hand from a laptop, as every pipeline is today, and
-  nothing runs unattended. The account-wide write key is never given to this workflow.
+- **Keys.** The registry folder's key exists and is limited to that folder. Checking a
+  delivery's answers needs nothing else, because everything it stores is beside the
+  delivery. Placing a delivery and building its preview also read the event's reference
+  buildings and admin boundaries, so they need a key that reads those and writes nothing.
+  The working key is new, and is needed from the event rebuild on: one key, or a few, that
+  together can write `bronze`, `silver`, `gold` and `platinum` and cannot write `gold-prod`
+  or `platinum-prod`. The maintainer mints both. Until a key exists, the part that needs it
+  is run by hand from a laptop, as every pipeline is today. The account-wide write key is
+  never given to this workflow.
 - **Logs and the files passed between jobs are public,** because the repository is. Logs
-  and the work list hold delivery numbers, HDX ids, confirmed answers and states: never a
+  and the work list hold delivery numbers, HDX ids, the provider's answers and states: never a
   name, an address, an organisation, a reading or a file's rows. So anyone can see that
-  some delivery of a given HDX file is being processed and what was confirmed about it, and
+  some delivery of a given HDX file is being processed and what was answered about it, and
   nobody can see who submitted it. What the read job hands to the write job (the file, its
   reading and its normalised table) can be fetched by any signed-in GitHub user while
   GitHub keeps it, so it is kept for the shortest time GitHub allows. That is accepted while
@@ -420,13 +516,14 @@ What the provider sees on the organisation page, and the reviewer in the queue:
 
 | State | Meaning |
 |---|---|
-| Reading (submitted at …) | The link is saved and the job has not read it yet |
-| Needs your confirmation | The reading is there |
-| Could not be read: … | The reader refused, with the reason |
-| Processing (confirmed at …) | The specification is saved and the job has not processed it yet |
-| Preview ready | Processed. Waiting for review |
-| Could not be processed: … | The generic step stopped, with the reason |
-| The file on HDX changed | The checksum no longer matches. A new reading is waiting for confirmation |
+| Received (submitted at …) | The delivery is saved and the job has not taken it yet |
+| Processing: checking your answers | The job has taken it and is reading the file |
+| Could not be read: … | The reader refused the file, with the reason |
+| Processing: placing it on the building map | The answers fit the file and the specification is saved |
+| Preview ready | Processed. Waiting for review. An email says so |
+| Could not be processed: … | An answer does not fit the file, or the generic step stopped, with the reason. The row links to the form with the answers filled in, and an email says so |
+| Something failed on our side | An error of ours. It is never worded as a fault in the file |
+| The file on HDX changed | Only when a file is fetched a second time: the checksum no longer matches the one that was read. The delivery is read again from the start |
 | Accepted, on the development viewer | The event was rebuilt with it |
 | Accepted, waiting for the next rebuild | Accepted, and the rebuild has not run yet |
 | Returned: … | The reviewer's note |
@@ -452,9 +549,10 @@ Rules:
   Damaged and analysed buildings per admin unit are compared with today's gold. Every
   difference is traced to a named cause, or it is a bug. One difference is expected:
   Microsoft in Venezuela was placed by overlap, and the generic rule places by containment.
-- **End to end on the rehearsal event.** A test organisation submits a link; the reading
-  appears; it confirms; the preview appears; a reviewer accepts; the development viewer
-  shows it. A second delivery adds to the event. The version scenarios of the
+- **End to end on the rehearsal event.** A test organisation submits a link and its
+  answers; the preview appears; a reviewer accepts; the development viewer shows it. One
+  delivery with a wrong answer comes back with the reason and is corrected. An organisation
+  with a data contract submits with its form filled in. A second delivery adds to the event. The version scenarios of the
   [versions design](2026-12-08-delivery-versions-design.md) are replayed. A reset empties the event.
 
 ## Build order
@@ -468,10 +566,14 @@ Each slice ends with something to look at.
    comparison against the adapters.
 3. **The event build and the viewer's names from data.** The rehearsal event shows accepted
    deliveries on the development viewer.
-4. **The job on a schedule, and the provider pages:** the one-link submission in place of
-   today's long form, the states on the organisation page, the confirmation page, the
-   preview page, and the sign-up page cut to name, organisation and email. The schedule's
-   real delay is measured here.
+4. **The provider pages, then the job.** The pages came first (pull requests 214 and 215):
+   the short form in place of the long one, the organisation page, the data contract. The
+   job follows in parts, each of which ends with something a provider sees:
+   a. checking a delivery's answers against its file, which needs only the folder's key;
+   b. placing a delivery and the preview page;
+   c. the email per outcome;
+   d. the schedule, whose real delay is measured here.
+   The sign-up page cut to name, organisation and email is still to do.
 5. **Rasters, then areas and grid cells, then amounts.**
 
 Slices 1 to 3 are run by hand, as every pipeline is today, on a machine that holds storage
@@ -507,7 +609,7 @@ Each is a default that can be overturned in review.
   instant answer that involves no server of ours and opens no file.
 - **What one job hands to the next is not locked.** With every delivery treated as open
   there is nothing to protect, and a lock would mean one more key to keep.
-- **The work list is public.** It shows HDX ids and confirmed answers under numbers that
+- **The work list is public.** It shows HDX ids and the provider's answers under numbers that
   name nobody. Hiding it too would put a secret in the job that opens provider files.
 - **When rows disagree about one building, damaged wins.**
 
@@ -517,7 +619,7 @@ too:
 - **The provider's file is kept,** stored unopened: beside the delivery until accept, in
   `bronze` after. The submission page says so.
 - **A row marked not assessed takes its building out of the analysed set,** also when an
-  area file was confirmed.
+  area file was given.
 - **Ids that do not match fall back to shapes when there are shapes,** and the preview says
   so. It is a different valid method, stated where the provider and the reviewer see it.
 - **One Overture release per event.** The rehearsal event uses a copy of Venezuela's set.
@@ -525,8 +627,7 @@ too:
 
 ## Out of scope
 
-Everything under Non-goals. Also: any licence gate (decided 2026-12-08: not now), and
-telling the provider by email.
+Everything under Non-goals. Also: any licence gate (decided 2026-12-08: not now).
 
 ## Left to the builder
 
@@ -540,7 +641,12 @@ modules and commands.
 
 - [ADR-0049](../../decisions/0049-provider-files-read-by-a-job-not-in-the-site.md),
   accepted: a job reads provider files and the provider confirms on a later visit; reading
-  inside the provider site is parked, with what was measured.
+  inside the provider site is parked, with what was measured. Its note of 2026-12-10 says
+  what ADR-0051 changes.
+- ADR-0051, proposed, on pull request 214: the provider form is a link and four typed
+  answers; the link-then-confirm route is parked.
+- ADR-0052, proposed, on pull request 215: a data contract is optional, one per
+  organisation, and recorded by staff.
 - To write when this design is approved: the specification and the generic step replace
   one adapter per source for new events (supersedes that part of ADR-0001), and gold is
   kept per delivery and joined per event (the split ADR-0014 proposed).
