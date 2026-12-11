@@ -38,6 +38,12 @@ api = [
     "openpyxl>=3.1.5",
     "uvicorn[standard]>=0.32",
 ]
+# The delivery job's plan and record parts (pipelines/delivery_job.py): they read and write the
+# provider registry folder, and need nothing else beyond the base dependencies. The part that
+# opens providers' files runs on the base dependencies alone.
+job = [
+    "azure-storage-blob>=12.19",
+]
 # One-time ingestion loaders only (not the runtime query path; see ADR-0003).
 etl = [
     "ocha-lens",

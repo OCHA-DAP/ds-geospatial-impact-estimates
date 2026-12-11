@@ -1,0 +1,96 @@
+# The delivery job: checks a provider's answers against their file.
+# Design: "From a link to a preview" and "The job" in
+# docs/superpowers/specs/2026-12-08-automatic-processing-design.md. The commands are in
+# pipelines/delivery_job.py.
+#
+# Three jobs. What each may hold is the point of the split:
+#   plan    the registry folder's key. It opens no provider's file.
+#   read    NO secret. It downloads providers' files from HDX and opens them.
+#   write   the registry folder's key. It opens no provider's file: it stores what read made.
+#
+# This repository is public. So is this log, and so are the files passed between the jobs (to
+# any signed-in GitHub user, for the one day they are kept). They hold numbers, HDX links,
+# answers and outcomes, and what was read from the files. They never hold a delivery's path, an
+# organisation, a name or an address.
+#
+# Started by hand only, for now. The schedule is added once hand-started runs have been looked at.
+# Never add a pull_request trigger here: a job that holds a key must not run a branch's code.
+name: Delivery job
+
+on:
+  workflow_dispatch:
+
+# One run at a time. plan relies on it: a delivery it finds "checking" was left by a run that died.
+concurrency:
+  group: delivery-job
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The storage account's name without its stage. Not a secret: api-spike/shared/lib.js has it.
+  GIE_BLOB_ACCOUNT_PREFIX: imb0chd0
+  # The same for every attempt of a run, so that a re-run of write finds what plan took.
+  RUN: ${{ github.run_id }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      taken: ${{ steps.plan.outputs.taken }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Take the waiting deliveries
+        id: plan
+        env:
+          GIE_REGISTRY_SAS: ${{ secrets.SPIKE_BLOB_SAS }}
+        run: |
+          uv run --no-default-groups --group job python pipelines/delivery_job.py plan --run "$RUN" --worklist worklist.json
+          echo "taken=$(python3 -c 'import json; print(len(json.load(open("worklist.json"))))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worklist
+          path: worklist.json
+          retention-days: 1
+
+  read:
+    needs: plan
+    if: needs.plan.outputs.taken != '0'
+    runs-on: ubuntu-latest
+    # No secret reaches this job, in any step, ever. `check` refuses to start if it finds a
+    # storage key in its environment.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: worklist
+      - name: Read each file and check its answers
+        run: uv run --no-default-groups python pipelines/delivery_job.py check --worklist worklist.json --out results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results
+          retention-days: 1
+
+  write:
+    needs: [plan, read]
+    # Also when read failed: every delivery plan took has to get an outcome, or it would go on
+    # saying that it is being checked.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.taken != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Fetch what read made (there is nothing to fetch when read failed)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: results
+          path: results
+      - name: Store the outcomes and set the states
+        env:
+          GIE_REGISTRY_SAS: ${{ secrets.SPIKE_BLOB_SAS }}
+        run: uv run --no-default-groups --group job python pipelines/delivery_job.py record --run "$RUN" --results results
