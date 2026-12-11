@@ -665,3 +665,65 @@ def test_values_longer_than_200_characters_are_not_listed(make, suffix):
     col = {c.name: c for c in one(path).columns}
     assert (col["note"].values, col["note"].distinct) == (None, 1)
     assert col["short"].values == {"s" * 200: 30}
+
+
+# Frames: the rows of a file, opened by the same code that gives its facts, for the generic step.
+
+
+@pytest.mark.parametrize("fmt", ["gpkg", "geoparquet"])
+def test_frames_returns_a_file_in_metres_in_degrees(make, fmt):
+    path = make.buildings("b.gpkg", n=60)  # stored in UTM metres
+    if fmt == "geoparquet":
+        path = make.geoparquet("b.parquet", path)
+    (frame,) = facts.frames(path)
+    assert frame.name == one(path).name
+    assert frame.frame.crs.to_epsg() == 4326
+    assert len(frame.frame) == 60
+    west, south, east, north = frame.frame.total_bounds
+    assert -67.0 < west < east < -66.8 and 10.4 < south < north < 10.6
+
+
+def test_frames_returns_csv_points_from_the_same_columns_the_facts_use(make):
+    (frame,) = facts.frames(make.lonlat_csv("p.csv", n=30, blank=2))
+    rows = frame.frame
+    assert rows.crs.to_epsg() == 4326 and len(rows) == 30
+    assert rows.geometry.isna().sum() == 2  # a row with no coordinates keeps its row, not a shape
+    shaped = rows[rows.geometry.notna()]
+    assert (shaped.geometry.x == shaped["longitude"]).all()
+    assert (shaped.geometry.y == shaped["latitude"]).all()
+
+
+def test_frames_of_a_table_without_coordinates_is_a_plain_table(make):
+    (frame,) = facts.frames(make.plain_csv("t.csv"))
+    assert not hasattr(frame.frame, "geometry")
+    assert list(frame.frame["district"]) == ["north", "south", "east"]
+
+
+def test_frames_of_a_zip_member_equal_the_member_on_its_own(make):
+    alone = make.buildings("b.gpkg", n=20)
+    zipped = make.zip_with_member("z.zip", "inner/b.gpkg", alone.read_bytes())
+    (a,), (z,) = facts.frames(alone), facts.frames(zipped)
+    assert (z.name, z.driver) == (a.name, a.driver)
+    assert list(z.frame.geometry.to_wkb()) == list(a.frame.geometry.to_wkb())
+    assert list(z.frame["row"]) == list(a.frame["row"])
+
+
+@pytest.mark.parametrize("case", ["pointer", "geojson_named_parquet", "cut_parquet", "no_rows"])
+def test_frames_refuses_what_read_file_refuses(make, case):
+    if case == "pointer":
+        path = make.pointer("p.geojson", make.decoy_csv())
+    elif case == "geojson_named_parquet":
+        path = make.path("p.parquet")
+        path.write_bytes(make.points("_p.geojson").read_bytes())
+    elif case == "cut_parquet":
+        whole = make.geoparquet("_w.parquet", make.buildings("_b.gpkg")).read_bytes()
+        path = make.path("c.parquet")
+        path.write_bytes(whole[:-100])
+    else:  # a refusal made after the file is open, when its facts are taken
+        path = make.path("empty.csv")
+        path.write_text("district,total\n")
+    with pytest.raises(facts.UnreadableFile) as by_facts:
+        facts.read_file(path)
+    with pytest.raises(facts.UnreadableFile) as by_frames:
+        facts.frames(path)
+    assert str(by_frames.value) == str(by_facts.value)

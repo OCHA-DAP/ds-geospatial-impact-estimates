@@ -113,3 +113,96 @@ def test_the_reading_process_has_only_the_drivers_it_needs_and_nothing_of_this_s
     assert not {"A_KEY_OF_THIS_SHELL", "PATH", "HOME"} & set(inside["env"])
     # importing the reader pulls in neither the pipeline's settings nor the .env loader
     assert inside["modules"] == []
+
+
+# read-stored: a reading of a copy kept in storage, also in the separate process
+
+
+def test_read_stored_starts_a_separate_process_with_an_empty_environment(
+    delivery, monkeypatch, make, tmp_path
+):
+    path = make.buildings("b.gpkg", n=10)
+    calls = {}
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd, **kw)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(REFUSED_READING))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    args = ["read-stored", "--file", str(path), "--name", "bronze/b.gpkg"]
+    assert delivery.main([*args, "--out", str(tmp_path / "r.json")]) == 0
+    assert calls["cmd"][:2] == [sys.executable, "-I"]
+    assert calls["env"] == delivery.child_environment()
+    assert "--in-this-process" in calls["cmd"]
+
+
+def test_read_stored_in_the_real_child_writes_the_reading(delivery, make, tmp_path):
+    path = make.buildings("b.gpkg", n=60, columns={"damaged": [0, 1] * 30})
+    area = make.area("aoi.geojson", around="buildings")
+    out = tmp_path / "r.json"
+    args = ["read-stored", "--file", str(path), "--name", "bronze/x/b.gpkg"]
+    args += ["--area", f"{area}=bronze/x/aoi.geojson", "--out", str(out)]
+    assert delivery.main(args) == 0
+    r = json.loads(out.read_text())
+    assert r["file"]["source"] == "stored" and r["file"]["path"] == "bronze/x/b.gpkg"
+    assert r["proposals"]["analysed"]["area_file"]["path"] == "bronze/x/aoi.geojson"
+
+
+# normalise: the first part of the generic step, also in the separate process
+
+
+def normalise_files(make, tmp_path, sha256=None):
+    from tests.delivery.test_normalise import spec_for, values
+
+    path = make.buildings("b.gpkg", n=4, columns={"grade": ["a", "b", None, "a"]})
+    spec = spec_for(path, values("grade", damaged=["a"], not_damaged=["b"]))
+    if sha256:
+        spec["file"]["sha256"] = sha256
+    spec_file = tmp_path / "spec.json"
+    spec_file.write_text(json.dumps(spec))
+    return path, spec_file
+
+
+def test_normalise_starts_a_separate_process_with_an_empty_environment(
+    delivery, monkeypatch, make, tmp_path
+):
+    path, spec_file = normalise_files(make, tmp_path)
+    calls = {}
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd, **kw)
+        return subprocess.CompletedProcess(cmd, 0, '{"rows": 4}', "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    out = tmp_path / "out"
+    args = ["normalise", "--spec", str(spec_file), "--file", str(path), "--out", str(out)]
+    assert delivery.main(args) == 0
+    assert calls["cmd"][:2] == [sys.executable, "-I"]
+    assert calls["env"] == delivery.child_environment()
+    assert "--in-this-process" in calls["cmd"]
+
+
+def test_normalise_in_the_real_child_writes_the_marked_rows(delivery, make, tmp_path, capsys):
+    import geopandas as gpd
+
+    path, spec_file = normalise_files(make, tmp_path)
+    out = tmp_path / "out"
+    args = ["normalise", "--spec", str(spec_file), "--file", str(path), "--out", str(out)]
+    assert delivery.main(args) == 0
+    rows = gpd.read_parquet(out / "delivered.parquet").sort_values("row")
+    assert list(rows["damage"]) == ["damaged", "not_damaged", "not_assessed", "damaged"]
+    assert json.loads(capsys.readouterr().out)["marks"] == {
+        "damaged": 2,
+        "not_damaged": 1,
+        "not_assessed": 1,
+    }
+
+
+def test_normalise_says_why_it_stopped(delivery, make, tmp_path, capsys):
+    path, spec_file = normalise_files(make, tmp_path, sha256="00" * 32)
+    out = tmp_path / "out"
+    args = ["normalise", "--spec", str(spec_file), "--file", str(path), "--out", str(out)]
+    assert delivery.main(args) == 1
+    assert "changed since it was read" in capsys.readouterr().err
+    assert not (out / "delivered.parquet").exists()

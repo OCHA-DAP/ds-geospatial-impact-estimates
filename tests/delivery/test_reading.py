@@ -255,3 +255,48 @@ def test_a_geoparquet_area_file_beside_the_product_is_proposed(make, fake_hdx, e
     )
     a = read(link, lookup, download, events)["proposals"]["analysed"]
     assert a["area_file"] is not None and a["area_file"]["name"] == "aoi.parquet"
+
+
+# A file kept in storage: a copy that an adapter already reads, read by the same rules.
+
+KEPT = "bronze/event=open-a/source=some/adm0=VE/buildings.gpkg"
+
+
+def test_a_stored_file_reads_like_the_same_file_from_hdx(make, fake_hdx, events):
+    product = make.buildings("buildings.gpkg", n=60, columns={"damaged": [0, 1] * 30})
+    link, lookup, download = fake_hdx({"buildings.gpkg": product})
+    from_hdx = read(link, lookup, download, events)
+    kept = reading.read_stored(product, name=KEPT, events=events)
+    assert kept["file"] == {
+        "source": "stored",
+        "path": KEPT,
+        "name": "buildings.gpkg",
+        "bytes": product.stat().st_size,
+        "sha256": make.sha256("buildings.gpkg"),
+    }
+    assert kept["hdx"] == {} and kept["refused"] is None
+    assert kept["layers"] == from_hdx["layers"]
+    for proposal in ("event", "damage", "ids"):
+        assert kept["proposals"][proposal] == from_hdx["proposals"][proposal]
+
+
+def test_a_stored_area_file_is_found_by_the_same_rules(make, events):
+    product = make.buildings("buildings.gpkg", n=60, columns={"damaged": [0, 1] * 30})
+    near = make.area("aoi.geojson", around="buildings")
+    far = make.area("aoi_far.geojson", around="elsewhere")
+    kept = reading.read_stored(
+        product,
+        name=KEPT,
+        events=events,
+        area_files=[(near, KEPT.replace("buildings.gpkg", "aoi.geojson")), (far, "far.geojson")],
+    )
+    a = kept["proposals"]["analysed"]
+    assert a["area_file"] == {
+        "source": "stored",
+        "path": KEPT.replace("buildings.gpkg", "aoi.geojson"),
+        "name": "aoi.geojson",
+        "bytes": near.stat().st_size,
+        "sha256": make.sha256("aoi.geojson"),
+    }
+    # a kept file is named after its path in storage, not after the local copy
+    assert a["skipped"] == [{"name": "far.geojson", "reason": "does not cover the file's extent"}]

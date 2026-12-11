@@ -140,3 +140,28 @@ def test_checked_in_rehearsal_event_is_marked_rehearsal():
     # If this event's status is ever changed to active or closed, the next promote publishes it.
     evs = events.load_events()
     assert evs["20260624-ve-earthquake-rehearsal"].status == events.REHEARSAL
+
+
+def test_an_event_records_its_overture_release(tmp_path):
+    with_release = VALID.replace(
+        "    status: active\n", '    status: active\n    overture_release: "2026-06-17.0"\n', 1
+    )
+    evs = events.load_events(_write(tmp_path, with_release))
+    assert evs["20260624-ve-earthquake"].overture_release == "2026-06-17.0"
+    assert evs["20260812-co-earthquake"].overture_release is None  # an event without one
+    assert '"overture_release": "2026-06-17.0"' in events.events_to_json(evs)
+
+
+def test_an_overture_release_must_be_written_as_text(tmp_path):
+    # unquoted, YAML reads 2026-06-17 as a date, and a release name is not a date
+    unquoted = "    status: active\n    overture_release: 2026-06-17\n"
+    dated = VALID.replace("    status: active\n", unquoted, 1)
+    with pytest.raises(events.EventRegistryError, match="overture_release"):
+        events.load_events(_write(tmp_path, dated))
+
+
+def test_checked_in_events_record_the_release_their_buildings_come_from():
+    evs = events.load_events()
+    venezuela, colombia = "20260624-ve-earthquake", "20260810-co-earthquake"
+    for event_id in (venezuela, colombia, f"{venezuela}-rehearsal"):
+        assert evs[event_id].overture_release == "2026-06-17.0"

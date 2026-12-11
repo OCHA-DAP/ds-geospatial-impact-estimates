@@ -3,6 +3,8 @@
 ``read_file`` opens a local file that ``hdx.download`` has already verified, and returns one
 ``Layer`` per layer. A layer carries facts only: nothing here decides what a column means. A file
 that cannot be read at all raises ``UnreadableFile`` with a reason written for the provider.
+``frames`` opens a file the same way and returns its rows instead, in degrees, for the generic
+step: so it refuses exactly what ``read_file`` refuses.
 
 The kind of a layer follows fixed rules (``kind_of``). The rule that tells grid cells from
 buildings is the share of shapes whose area is within 5% of the median area: on the files
@@ -20,6 +22,7 @@ import zipfile
 import zlib
 import zoneinfo
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
@@ -151,6 +154,22 @@ class Layer:
     shapes: dict[str, float | int]  # counts of missing, empty, invalid and duplicate shapes; sizes
 
 
+@dataclass(frozen=True)
+class Frame:
+    """The rows of one layer, named as its ``Layer`` is. Shapes are in EPSG:4326: a vector
+    layer's own, or points from the longitude and latitude columns the facts use, with no shape
+    where a row has no coordinates. A table without coordinates is a plain DataFrame; a raster,
+    which is only recognised, has no frame."""
+
+    name: str
+    driver: str
+    frame: pd.DataFrame | None
+
+
+# A layer's facts, with what makes its rows on demand: ``read_file`` never pays for the rows.
+_Pair = tuple[Layer, Callable[[], "pd.DataFrame | None"]]
+
+
 def drivers_to_skip() -> list[str]:
     """Every vector driver GDAL has here, except the few this reader uses. The command line gives
     this list to the reading process as GDAL_SKIP, so that there a file's content cannot choose
@@ -235,10 +254,9 @@ def kind_of(shape_types: set[str], rows: int, areas_m2: np.ndarray | None) -> tu
     return "other", f"{names} shapes, which are neither points nor outlines of buildings"
 
 
-def _table_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
-    """A layer with no shapes. One longitude and one latitude column make it points."""
-    if len(table) == 0:
-        raise UnreadableFile("the file holds no rows")
+def _lonlat(table: pd.DataFrame) -> tuple[str, str] | None:
+    """The longitude and the latitude column that make a table points: exactly one of each, in
+    degrees, and at least one row with both."""
 
     def degrees(pattern: re.Pattern, limit: float) -> list[str]:
         return [
@@ -250,30 +268,40 @@ def _table_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
         ]
 
     lon, lat = degrees(LONGITUDE, 180.0), degrees(LATITUDE, 90.0)
+    if len(lon) == 1 and len(lat) == 1 and len(table[[lon[0], lat[0]]].dropna()):
+        return lon[0], lat[0]
+    return None
+
+
+def _table_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
+    """A layer with no shapes. One longitude and one latitude column make it points."""
+    if len(table) == 0:
+        raise UnreadableFile("the file holds no rows")
     columns = profile(table)
-    if len(lon) == 1 and len(lat) == 1:
-        both = table[[lon[0], lat[0]]].dropna()
-        if len(both):
-            extent = (
-                float(both[lon[0]].min()),
-                float(both[lat[0]].min()),
-                float(both[lon[0]].max()),
-                float(both[lat[0]].max()),
-            )
-            rule = f"points from the columns {lon[0]} and {lat[0]}, taken as degrees"
-            shapes = {"missing": int(len(table) - len(both))}
-            return Layer(
-                name,
-                driver,
-                DEGREES,
-                len(table),
-                extent,
-                {"Point": len(both)},
-                columns,
-                "points",
-                rule,
-                shapes,
-            )
+    found = _lonlat(table)
+    if found:
+        lon, lat = found
+        both = table[[lon, lat]].dropna()
+        extent = (
+            float(both[lon].min()),
+            float(both[lat].min()),
+            float(both[lon].max()),
+            float(both[lat].max()),
+        )
+        rule = f"points from the columns {lon} and {lat}, taken as degrees"
+        shapes = {"missing": int(len(table) - len(both))}
+        return Layer(
+            name,
+            driver,
+            DEGREES,
+            len(table),
+            extent,
+            {"Point": len(both)},
+            columns,
+            "points",
+            rule,
+            shapes,
+        )
     return Layer(
         name,
         driver,
@@ -346,7 +374,41 @@ def _vector_layer(table: pd.DataFrame, name: str, driver: str) -> Layer:
     )
 
 
-def _read_vector(source: str, name: str, head: bytes) -> tuple[Layer, ...]:
+def _table_frame(table: pd.DataFrame) -> pd.DataFrame:
+    """The rows of a table, as ``_table_layer`` describes them: points from the longitude and
+    latitude columns when it found them (no shape where a row lacks either), else the table."""
+    found = _lonlat(table)
+    if not found:
+        return table
+    lon, lat = found
+    both = (table[lon].notna() & table[lat].notna()).to_numpy()
+    xy = shapely.points(table[lon].to_numpy("float64"), table[lat].to_numpy("float64"))
+    shapes = gpd.GeoSeries(np.where(both, xy, None), index=table.index, crs="EPSG:4326")
+    return gpd.GeoDataFrame(table, geometry=shapes)
+
+
+def _vector_frame(table: pd.DataFrame) -> pd.DataFrame:
+    """The rows of a vector layer, as ``_vector_layer`` describes them, with shapes in degrees.
+    It is only called after that layer's facts were taken, so its refusals have run."""
+    if len(table) == 0:
+        return table
+    if not isinstance(table, gpd.GeoDataFrame):
+        return _table_frame(table)
+    shapes = table.geometry
+    if (shapes.isna() | shapes.is_empty).all():
+        return _table_frame(pd.DataFrame(table.drop(columns=shapes.name)))
+    return table.to_crs(4326)
+
+
+def _vector_pair(table: pd.DataFrame, name: str, driver: str) -> _Pair:
+    return _vector_layer(table, name, driver), lambda: _vector_frame(table)
+
+
+def _table_pair(table: pd.DataFrame, name: str, driver: str) -> _Pair:
+    return _table_layer(table, name, driver), lambda: _table_frame(table)
+
+
+def _read_vector(source: str, name: str, head: bytes) -> tuple[_Pair, ...]:
     """Every layer of a vector file. ``source`` is a path GDAL understands, ``name`` the file's
     own name and ``head`` its first bytes."""
     suffix = PurePosixPath(name).suffix.lower()
@@ -361,15 +423,15 @@ def _read_vector(source: str, name: str, head: bytes) -> tuple[Layer, ...]:
             driver = str(pyogrio.read_info(source, layer=layer)["driver"])
             if driver != DRIVER[suffix]:
                 raise UnreadableFile(f"{name} reads as {driver}, not as {DRIVER[suffix]}")
-            out.append(_vector_layer(pyogrio.read_dataframe(source, layer=layer), layer, driver))
+            out.append(_vector_pair(pyogrio.read_dataframe(source, layer=layer), layer, driver))
     except _PYOGRIO_ERRORS as e:
         raise UnreadableFile(f"could not be read: {e}") from e
-    if not any(layer.rows for layer in out):
+    if not any(layer.rows for layer, _ in out):
         raise UnreadableFile("the file holds no rows")
     return tuple(out)
 
 
-def _read_table(data: bytes, name: str) -> tuple[Layer, ...]:
+def _read_table(data: bytes, name: str) -> tuple[_Pair, ...]:
     """A table from the bytes of a CSV. The separator is the one of ``SEPARATORS`` that the
     first line holds most often."""
     first_line = data[:FIRST_BYTES].split(b"\n", 1)[0].decode("utf-8", errors="replace")
@@ -378,7 +440,7 @@ def _read_table(data: bytes, name: str) -> tuple[Layer, ...]:
         table = pd.read_csv(io.BytesIO(data), sep=separator, low_memory=False)
     except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as e:
         raise UnreadableFile(f"could not be read as a table: {e}") from e
-    return (_table_layer(table, name, "CSV"),)
+    return (_table_pair(table, name, "CSV"),)
 
 
 def _as_a_csv_gives_them(table: pd.DataFrame) -> pd.DataFrame:
@@ -539,7 +601,7 @@ def _frame(table: pa.Table) -> pd.DataFrame:
         raise UnreadableFile(OUT_OF_RANGE) from e
 
 
-def _read_parquet(handle: BinaryIO, name: str, max_decoded_bytes: int) -> tuple[Layer, ...]:
+def _read_parquet(handle: BinaryIO, name: str, max_decoded_bytes: int) -> tuple[_Pair, ...]:
     """A Parquet file, read with pyarrow from an open file. With GeoParquet's "geo" metadata its
     shapes take the path every vector layer takes; without it, the file is a table, read like a
     CSV. The rows are decoded only after the footer and the metadata have been checked."""
@@ -571,7 +633,7 @@ def _read_parquet(handle: BinaryIO, name: str, max_decoded_bytes: int) -> tuple[
     frame = _as_a_csv_gives_them(_frame(table))
     if geo is None:
         _refuse_shapes_without_metadata(frame)
-        return (_table_layer(frame, name, "Parquet"),)
+        return (_table_pair(frame, name, "Parquet"),)
     column, crs = geo
     try:
         shapes = shapely.from_wkb(frame.pop(column).to_numpy())
@@ -580,19 +642,19 @@ def _read_parquet(handle: BinaryIO, name: str, max_decoded_bytes: int) -> tuple[
             f"the column {column} is said to hold shapes as WKB, and some are not WKB"
         ) from e
     shapes = gpd.GeoSeries(shapes, index=frame.index, crs=crs, name=column)
-    layer = _vector_layer(
+    pair = _vector_pair(
         gpd.GeoDataFrame(frame, geometry=shapes), PurePosixPath(name).stem, "Parquet"
     )
-    if not layer.rows:
+    if not pair[0].rows:
         raise UnreadableFile("the file holds no rows")
-    return (layer,)
+    return (pair,)
 
 
-def _raster(first_bytes: bytes, name: str) -> tuple[Layer, ...]:
+def _raster(first_bytes: bytes, name: str) -> tuple[_Pair, ...]:
     if first_bytes[:4] not in TIFF_FIRST_BYTES:
         raise UnreadableFile(f"{name} is named as a TIFF image and does not start like one")
     rule = "a TIFF image, by its first bytes"
-    return (Layer(name, "GTiff", None, 0, None, {}, (), "raster", rule, {}),)
+    return ((Layer(name, "GTiff", None, 0, None, {}, (), "raster", rule, {}), lambda: None),)
 
 
 def _is_mac_extra(member: str) -> bool:
@@ -601,7 +663,7 @@ def _is_mac_extra(member: str) -> bool:
     return "__MACOSX" in path.parts or path.name.startswith("._")
 
 
-def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[Layer, ...]:
+def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[_Pair, ...]:
     """The readable members of a zip, read in place. The zip is never unpacked."""
     try:
         archive = zipfile.ZipFile(path)
@@ -626,7 +688,7 @@ def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tupl
                     "this reader takes"
                 )
         suffixes = sorted({PurePosixPath(m.filename).suffix.lower() for m in members})
-        layers: list[Layer] = []
+        layers: list[_Pair] = []
         for m in members:
             name = PurePosixPath(m.filename).name
             suffix = PurePosixPath(m.filename).suffix.lower()
@@ -660,6 +722,24 @@ def read_file(
     max_decoded_bytes: int = MAX_DECODED_BYTES,
 ) -> tuple[Layer, ...]:
     """The layers of a local file, by its extension. Zips are read in place."""
+    return tuple(layer for layer, _ in _open(path, max_member_bytes, max_decoded_bytes))
+
+
+def frames(
+    path: Path,
+    *,
+    max_member_bytes: int = hdx.MAX_BYTES,
+    max_decoded_bytes: int = MAX_DECODED_BYTES,
+) -> tuple[Frame, ...]:
+    """The rows of each layer of a local file, opened and checked exactly as ``read_file`` opens
+    and checks it."""
+    return tuple(
+        Frame(layer.name, layer.driver, rows())
+        for layer, rows in _open(path, max_member_bytes, max_decoded_bytes)
+    )
+
+
+def _open(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[_Pair, ...]:
     suffix = path.suffix.lower()
     if suffix == ".zip":
         return _read_zip(path, max_member_bytes, max_decoded_bytes)

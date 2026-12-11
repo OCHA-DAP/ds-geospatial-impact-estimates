@@ -1,0 +1,87 @@
+<!doctype html>
+<!-- The preview of one placed delivery, written by `delivery.py preview` beside preview.pmtiles.
+     Serve the folder over HTTP (python -m http.server). The page fetches the whole tile file once
+     and reads it in memory, so it needs no server that answers range requests, which Python's
+     does not. The map library and the basemap are the viewer's (web/package.json,
+     web/src/main.ts). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview: __TITLE__</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/pmtiles@4.4.1/dist/pmtiles.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; font-family: Roboto, system-ui, sans-serif; color: #1f2324; }
+  #map { position: absolute; inset: 0; }
+  .panel { position: absolute; left: 16px; top: 16px; max-width: 380px; background: #ffffff;
+    border: 1px solid #d8e0e1; border-radius: 4px; box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+    padding: 14px 16px; font-size: 14px; line-height: 1.45; }
+  .panel h1 { font-size: 16px; margin: 0 0 6px; }
+  .panel p { margin: 0 0 6px; }
+  .notes { margin: 0 0 6px; padding-left: 18px; font-size: 13px; }
+  .notes:empty { display: none; }
+  .key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 13px; }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px;
+    box-sizing: border-box; }
+  .muted { color: #5e6a6b; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>__TITLE__</h1>
+  <p>__SUMMARY__</p>
+  <p>__ROWS__</p>
+  <ul class="notes">__NOTES__</ul>
+  <div class="key">
+    <span><i style="background:#0e3b82"></i>damaged</span>
+    <span><i style="background:#9db1b3"></i>not damaged</span>
+    <span><i style="background:#ffffff;border:1px solid #5e6a6b"></i>not assessed</span>
+    <span><i style="background:none;border:2px solid #d48f2a;border-radius:2px"></i>area analysed</span>
+  </div>
+  <p class="muted">Preview by the generic step (build step 2). Not on any viewer.</p>
+</div>
+<script>
+  const protocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", protocol.tile);
+  const map = new maplibregl.Map({
+    container: "map",
+    style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+    bounds: __BOUNDS__,
+    fitBoundsOptions: { padding: 40 },
+  });
+  // the whole file, read once: a preview is a few megabytes, and plain static servers then work
+  const archive = fetch("preview.pmtiles")
+    .then((r) => {
+      if (!r.ok) throw new Error("preview.pmtiles: HTTP " + r.status);
+      return r.blob();
+    })
+    .then((blob) => {
+      const tiles = new pmtiles.PMTiles(new pmtiles.FileSource(new File([blob], "preview.pmtiles")));
+      protocol.add(tiles);
+    });
+  const loaded = new Promise((resolve) => map.on("load", resolve));
+  Promise.all([archive, loaded]).then(() => {
+    map.addSource("delivery", { type: "vector", url: "pmtiles://preview.pmtiles" });
+    map.addLayer({
+      id: "area", type: "line", source: "delivery", "source-layer": "area",
+      paint: { "line-color": "#d48f2a", "line-width": 2 },
+    });
+    map.addLayer({
+      id: "buildings", type: "circle", source: "delivery", "source-layer": "buildings",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 1.5, 15, 4],
+        "circle-color": [
+          "match", ["get", "mark"], "damaged", "#0e3b82", "not_damaged", "#9db1b3", "#ffffff",
+        ],
+        "circle-stroke-color": "#5e6a6b",
+        "circle-stroke-width": ["match", ["get", "mark"], "not_assessed", 1, 0],
+      },
+    });
+  });
+</script>
+</body>
+</html>

@@ -7,6 +7,9 @@
 # bbox is the viewer fly-to hint [west, south, east, north] — tune freely.
 # status: active | closed | rehearsal. A rehearsal event lives on working data only:
 # promote.py never copies it to the published tiers (ADR-0048).
+# overture_release: the Overture release the event's reference buildings come from, in
+# quotes. A region added later must come from the same release, so that building ids agree.
+# Overture publishes only its two latest releases (2026-12-09: 2026-10-21.0, 2026-11-18.0).
 events:
   - event_id: 20260624-ve-earthquake
     name: Venezuela earthquake
@@ -15,6 +18,7 @@ events:
     countries: [VE]
     bbox: [-68.2, 9.9, -66.0, 11.2]
     status: closed
+    overture_release: "2026-06-17.0"
     external_ids:
       cems_activation: EMSR884
       usgs: us6000t7zp  # M7.5 mainshock (the reference event for the viewer)
@@ -26,6 +30,7 @@ events:
     countries: [CO]
     bbox: [-77.7, 3.3, -74.7, 6.3]
     status: closed
+    overture_release: "2026-06-17.0"
     external_ids:
       usgs: us6000tjl2
       gdacs: "1557236"
@@ -40,6 +45,7 @@ events:
     countries: [VE]
     bbox: [-68.2, 9.9, -66.0, 11.2]
     status: rehearsal
+    overture_release: "2026-06-17.0"
     external_ids:
       cems_activation: EMSR884
       usgs: us6000t7zp
