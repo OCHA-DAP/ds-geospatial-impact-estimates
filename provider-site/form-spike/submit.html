@@ -13,6 +13,8 @@ label.q { display:flex; align-items:center; gap:var(--hdx-space-2); font-size:va
 .three label { font-size:var(--hdx-fs-xs); color:var(--hdx-neutral-7); margin:0 0 2px; }
 label.pick { display:flex; gap:var(--hdx-space-2); align-items:baseline; font-weight:var(--hdx-fw-regular); margin:0 0 var(--hdx-space-1); }
 label.pick input { flex:none; }
+label.pick[hidden] { display:none; } /* label.pick sets a display, which would show a hidden box */
+#keepbox { margin-top:var(--hdx-space-5); }
 .under { margin:0 0 var(--hdx-space-2) 1.5rem; }
 .inline { display:flex; flex-wrap:wrap; align-items:center; gap:var(--hdx-space-2); }
 .inline label { margin:0; font-weight:var(--hdx-fw-regular); }
@@ -79,6 +81,8 @@ label.pick input { flex:none; }
 <label class="pick"><input type="radio" name="analysed" value="area"><span id="areawords">Every building inside an area. The area is a file in the same HDX dataset:</span></label>
 <div class="under" id="areabox"><input type="url" id="area" autocomplete="off" placeholder="link to the area file on HDX"><div id="areamsg" aria-live="polite"></div></div>
 <label class="pick"><input type="radio" name="analysed" value="not_stated"><span>Neither is known. The map then shows a count of damaged buildings and no rate.</span></label>
+
+<label class="pick" id="keepbox" hidden><input type="checkbox" id="keep"><span id="keepwords"></span></label>
 
 <div id="msg" aria-live="polite"></div>
 <p style="margin-top:1rem"><button class="btn" id="go" type="submit">Submit</button> <button class="btn btn-2" id="remove" type="button" hidden>Remove the contract</button></p>
@@ -180,7 +184,7 @@ function showColumn() {
 $("column").addEventListener("input", showColumn);
 showColumn();
 // a message is about the answers as they were: it goes when one of them changes
-$("form").addEventListener("input", () => $("msg").replaceChildren());
+$("form").addEventListener("input", () => { $("msg").replaceChildren(); showKeep(); });
 
 // What was typed, as it is. The server builds the answers from it and refuses what cannot be
 // right; this page holds no second copy of those rules.
@@ -210,17 +214,23 @@ $("form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (RECORDING) return record();
   $("go").disabled = true;
+  let r;
   try {
-    await api("/api/submit", { ...typed(), ...(CORRECTS ? { from: CORRECTS } : {}) });
+    r = await api("/api/submit", { ...typed(), ...(CORRECTS ? { from: CORRECTS } : {}), ...(keeping() ? { keep_as_contract: true } : {}) });
   } catch (e) {
     $("go").disabled = false;
     return say("bad", e.status === 400 ? e.message : `Not submitted: ${e.message}`);
   }
   for (const id of ["form", "again"]) $(id).hidden = true;
   $("received").hidden = false;
+  // What became of the data contract, when the box was ticked. The delivery is saved either way.
+  const contract = !r.contract ? null : r.contract.saved
+    ? h("p", null, "These answers are now your organisation's data contract. Its next delivery starts from them.")
+    : h("p", { class: "msg bad" }, `Your data contract was not saved: ${r.contract.message} The delivery itself is saved. You can set the contract from your organisation page.`);
   $("received").replaceChildren(
     h("h2", null, "Received"),
     h("p", null, "Your delivery is saved and is on your organisation page."),
+    contract,
     h("p", null, "Your answers are checked against the file at the job's next run, which is started by hand for now. Your organisation page shows where the delivery stands. If an answer does not fit the file, it says why and you can correct it from there."),
     h("p", null, "A reviewer then accepts the delivery, or returns it with a note."),
     h("p", null, h("a", { class: "btn", href: "/form-spike/dashboard.html" }, "Back to your organisation page")));
@@ -250,17 +260,42 @@ async function startCorrection(from) {
 // ---- the data contract: an organisation's answers to questions 2 to 4, kept so that its deliveries start from them
 const CONTRACT_BOXES = ["column", "damaged", "not_damaged", "not_assessed", "when", "threshold"];
 
+// "Keep these answers as our data contract", at the end of a delivery. It is offered when the
+// organisation has no contract, and when these answers differ from the one it has. It starts
+// unticked: a contract is set on purpose. The server saves it with the delivery.
+let CONTRACT; // what was typed for the organisation's contract; null when it has none; undefined while that is not known
+// The answers a contract holds, as typed, without the boxes the chosen kind does not use.
+const contractPart = (t) => JSON.stringify(!t.column ? ["", t.analysed]
+  : t.kind === "threshold" ? [t.column, t.kind, t.when, t.threshold, t.analysed] : [t.column, t.kind, t.damaged, t.not_damaged, t.not_assessed, t.analysed]);
+function showKeep() {
+  const offer = !RECORDING && (CONTRACT === null || (CONTRACT !== undefined && contractPart(typed()) !== contractPart(CONTRACT)));
+  $("keepbox").hidden = !offer;
+  if (!offer) $("keep").checked = false;
+  $("keepwords").textContent = CONTRACT ? "These answers differ from your data contract. Tick to make them the contract: your organisation's next delivery then starts from them."
+    : "Keep these answers as our data contract. Your organisation's next delivery then starts from them.";
+}
+const keeping = () => !$("keepbox").hidden && $("keep").checked;
+
 // A new delivery starts from the contract. Its answers are checked like any others and can be
 // changed for this delivery. An area's link is not in a contract: each delivery gives its own.
 async function startFromContract() {
   let got;
   try { got = await api("/api/contract"); }
-  catch (e) { return $("agreed").replaceChildren(h("p", { class: "msg bad" }, `Your data contract could not be loaded (${e.message}). Answer questions 2 to 4 by hand, or reload the page.`)); }
-  if (!got.contract) return; // there is none: the questions are answered by hand
+  catch (e) { return $("agreed").replaceChildren(h("p", { class: "msg bad" }, `Your data contract could not be loaded (${e.message}). Answer questions 2 to 4 by hand, or reload the page. Keeping these answers as the contract is not offered until it loads.`)); }
+  CONTRACT = got.contract ? got.contract.typed : null;
+  if (!got.contract) return showKeep(); // there is none: the questions are answered by hand
   fill(got.contract.typed, CONTRACT_BOXES);
   $("agreed").replaceChildren(h("div", { class: "agreed" }, h("b", null, "Filled in from your data contract. "),
     `Questions 2 to 4 hold your organisation's data contract, last saved on ${day(got.recorded_at)}. Check them against this file and change only what is different.`,
     got.contract.typed.analysed === "area" ? " The link to this delivery's area file is still yours to give." : ""));
+  showKeep();
+}
+// A correction starts from the delivery's own answers, not the contract's. The contract is still
+// read, only to know whether to offer keeping these answers as it.
+async function contractForKeep() {
+  try { const got = await api("/api/contract"); CONTRACT = got.contract ? got.contract.typed : null; }
+  catch (e) { $("agreed").replaceChildren(h("p", { class: "msg warn" }, `Your data contract could not be loaded (${e.message}), so this page does not offer to keep these answers as the contract.`)); }
+  showKeep();
 }
 
 // ?contract: this page is where an organisation's data contract is saved. It becomes questions 2
@@ -335,7 +370,7 @@ async function start() {
     return;
   }
   // a delivery that came back starts from its own answers; a new one from the data contract, if there is one
-  if (param("from")) await startCorrection(param("from"));
+  if (param("from")) { await startCorrection(param("from")); await contractForKeep(); }
   else await startFromContract();
 }
 start();

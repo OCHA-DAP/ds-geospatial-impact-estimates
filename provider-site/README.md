@@ -42,9 +42,14 @@ from it, and refuses anything missing or impossible with a sentence that names t
 record holds only checked fields: `form.version` (2), `form.event`, `form.url`,
 `form.extent_url` (the area file, or empty), `form.answers` and `form.typed`.
 
-- **Nothing checks the answers against the file yet.** That is the job in the automatic
-  processing design. Until it runs, the organisation page says a delivery is "received" and a
-  reviewer decides.
+- **This API does not check the answers against the file.** The delivery job does (below).
+  Until it has run, the organisation page says a delivery is "received".
+- **Keeping the answers.** A box at the end of the form, unticked, sends
+  `keep_as_contract: true`: the same answers are then also saved as the organisation's data
+  contract. The form shows the box when the organisation has no contract, or when the answers
+  differ from it. The delivery is written first and is never undone. The reply's `contract` is
+  `{ saved: true }`, or `{ saved: false, message }` when the contract could not be saved, and
+  the page says which of the two was saved.
 - **The events offered** are those whose status in `events.yaml` is `active` or `rehearsal`.
   The API cannot read that file once deployed, so it carries a copy,
   `api-spike/shared/events.json`. A test fails the deploy when the two differ.
@@ -65,7 +70,8 @@ delivery. An area's link is never part of a contract: each delivery gives its ow
   organisation page, which opens `/form-spike/submit.html?contract`. A reviewer saves any
   organisation's, from the list at the bottom of the review queue
   (`/form-spike/submit.html?contract=<organisation>`). A member is shown who saved it when
-  that was a colleague, and "the review team" otherwise.
+  that was a colleague, and "the review team" otherwise. A member can also keep a delivery's
+  answers as the contract, with the box at the end of the delivery form (see Submitting).
 - **Where it is:** `_contracts/<organisation>.json` in the registry folder:
   `{ organisation, contract, version, recorded_at, recorded_by, recorded_as, earlier }`.
   `contract` is null when it was removed. `version` counts the saves. `recorded_as` is

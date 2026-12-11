@@ -49,6 +49,14 @@ nothing more.
 * A record that is not a contract (its three parts, its eight answers as text, a known way of
   stating the damage and the analysed buildings) is an error on every page and is never saved
   over. Only someone with the storage can repair it.
+* A delivery's answers can be kept as the contract, with a box at the end of the delivery
+  form. It shows when the organisation has no contract, or when the answers differ from it.
+  It is unticked, so that a contract is always set on purpose: a file with an unusual layout
+  would otherwise set the starting answers for every later delivery. The delivery is saved
+  first and is never undone if the contract cannot be saved; the page says which was saved.
+* Two other ways to do that were not chosen. Saving a first delivery's answers automatically
+  leaves the partner no choice. Offering it only once the job has checked the answers against
+  the file would prove the contract on a real file, but setting one would then wait for the job.
 * This is safe to open because a contract decides nothing by itself. A delivery carries its
   own answers, and those are checked against its file and reviewed.
 * It rests on ADR-0053: the only members are people a member let in.

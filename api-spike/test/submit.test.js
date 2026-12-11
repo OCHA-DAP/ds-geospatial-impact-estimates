@@ -143,3 +143,59 @@ test("the API's copy of the events is the event registry's: a new or changed eve
   });
   assert.deepEqual(require("../shared/events.json"), registry);
 });
+
+// "Keep these answers as our data contract": a tick at the end of the form (ADR-0054).
+const CONTRACT = "_contracts/sample_institute.json";
+const mine = () => deliveries().filter((n) => n !== OLD && n !== THEIRS);
+
+test("ticking 'keep these answers' saves them as the organisation's data contract, under the submitter's address", async () => {
+  start();
+  const r = await send({ ...typed(), keep_as_contract: true });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.contract, { saved: true });
+  const delivery = read(mine()[0]), kept = read(CONTRACT);
+  assert.deepEqual([kept.organisation, kept.recorded_by], ["sample_institute", PROVIDER]);
+  assert.deepEqual(kept.contract.damage, delivery.form.answers.damage); // the same answers as the delivery's
+  // a contract keeps the way the analysed buildings are given, never one delivery's link, area file or event
+  assert.deepEqual(kept.contract.analysed, { mode: "area_file" });
+  assert.deepEqual(Object.keys(kept.contract.typed).sort(), ["analysed", "column", "damaged", "kind", "not_assessed", "not_damaged", "threshold", "when"]);
+  assert.equal(JSON.stringify(kept).includes("data.humdata.org"), false);
+});
+
+test("without the tick no contract is written, and only a tick counts as one", async () => {
+  start();
+  for (const keep of [undefined, false, "true", "yes", 1]) {
+    const r = await send({ ...typed(), ...(keep === undefined ? {} : { keep_as_contract: keep }) });
+    assert.equal(r.status, 200);
+    assert.equal("contract" in r.body, false);
+  }
+  assert.equal(names().some((n) => n.startsWith("_contracts/")), false);
+});
+
+test("a refused form saves neither the delivery nor the contract", async () => {
+  start();
+  const before = names();
+  assert.equal((await send({ ...typed({ damaged: "" }), keep_as_contract: true })).status, 400);
+  assert.deepEqual(names(), before);
+});
+
+test("when the contract cannot be saved the delivery stays saved, and the answer says which is which", async () => {
+  const unreadable = { organisation: "sample_institute", contract: { typed: {} } }; // not a contract: no damage, no analysed
+  start({ [CONTRACT]: unreadable });
+  const r = await send({ ...typed(), keep_as_contract: true });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.contract.saved, false);
+  assert.match(r.body.contract.message, /malformed/);
+  assert.equal(mine().length, 1); // the delivery is there
+  assert.deepEqual(read(CONTRACT), unreadable); // and the record that could not be read is left as it was
+});
+
+test("keeping the answers replaces a contract the organisation had, and what it replaced stays in the record", async () => {
+  start({ [CONTRACT]: { organisation: "sample_institute", contract: { typed: { column: "old" }, damage: { mode: "every_row" }, analysed: { mode: "not_stated" } },
+    recorded_at: "2026-12-01T10:00:00.000Z", recorded_by: REVIEWER } });
+  const r = await send({ ...typed(), keep_as_contract: true });
+  assert.deepEqual(r.body.contract, { saved: true });
+  const kept = read(CONTRACT);
+  assert.equal(kept.contract.typed.column, "damage_class");
+  assert.deepEqual(kept.earlier.map((e) => [e.contract.typed.column, e.recorded_by]), [["old", REVIEWER]]);
+});

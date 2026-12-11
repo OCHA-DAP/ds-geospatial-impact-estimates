@@ -1,9 +1,12 @@
 const lib = require("../shared/lib");
-const { answersFrom, openEvents, Refused } = require("../shared/answers");
+const contracts = require("../shared/contracts");
+const { answersFrom, contractFrom, openEvents, Refused } = require("../shared/answers");
 // One delivery from the short form: a link to a file on HDX and four answers.
 // The record is built here from checked answers only. Nothing the browser sends is stored as
 // it came, except the text of the answers themselves (`typed`), which is kept so that a
 // delivery that comes back can be corrected instead of typed again.
+// With { keep_as_contract: true } the same answers are also saved as the organisation's data
+// contract, so that its next delivery starts from them (ADR-0054).
 // Spike persistence: one JSON record per delivery in a test folder on the dev account.
 
 // `from`, when a delivery corrects an earlier one: that delivery's path, if it is one of this
@@ -47,5 +50,19 @@ module.exports = lib.guarded(async function (context, req) {
   let saved_to;
   try { saved_to = await lib.putJson(name, record); }
   catch (e) { context.log.error(e); return lib.json(context, 502, { ok: false, message: `Could not write the record to blob storage (${e.message.slice(0, 120)}). Nothing saved.` }); }
-  lib.json(context, 200, { ok: true, saved_to, received_at: record.received_at, submitted_by: s.email, organisation: org.slug });
+  // "Keep these answers as our data contract": a tick on the form, and only a tick. The delivery
+  // is saved by now and stays saved whatever happens here. A failure is not thrown: an error
+  // would make the provider submit the delivery a second time. It is said in the answer, and
+  // the page says it.
+  let contract;
+  if (body.keep_as_contract === true) {
+    try {
+      contract = (await contracts.save(org.slug, contractFrom(body), s.email)) ? { saved: true }
+        : { saved: false, message: "Someone else saved your organisation's data contract at the same moment." };
+    } catch (e) {
+      context.log.error(e);
+      contract = { saved: false, message: e.message.slice(0, 200) };
+    }
+  }
+  lib.json(context, 200, { ok: true, saved_to, received_at: record.received_at, submitted_by: s.email, organisation: org.slug, ...(contract ? { contract } : {}) });
 });
