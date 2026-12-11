@@ -110,3 +110,7 @@ Microsoft Learn, *Supported languages and runtimes in Azure Static Web Apps* (da
 2026-10-05) and *Quotas in Azure Static Web Apps*. Sizes measured with `uv pip install
 --python-platform x86_64-manylinux_2_28 --only-binary :all:` on 2026-11-27. Revisit when VNet
 integration is granted; the move and the data migration are the plan's final steps.
+
+**Correction, 2026-12-08.** The 250 MB and 500 MB quoted above are the site's storage
+quotas, not the limit on the API package. A deploy test measured that limit: 100 MB, counted
+on the zipped package (ADR-0049). The conclusion is unchanged: ocha-stratus does not fit.
