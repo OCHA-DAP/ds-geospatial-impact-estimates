@@ -29,9 +29,9 @@ function hdxFileId(link) {
   return m ? m[2].toLowerCase() : null;
 }
 
-function typedFrom(body) {
+function typedFrom(body, fields = FIELDS) {
   const t = {};
-  for (const f of FIELDS) {
+  for (const f of fields) {
     const v = body[f] === undefined || body[f] === null ? "" : body[f];
     if (typeof v !== "string") throw new Refused(`${f} has to be text.`);
     if (v.length > MAX_TEXT) throw new Refused(`${f} is longer than ${MAX_TEXT} characters.`);
@@ -99,4 +99,16 @@ function answersFrom(body, open) {
   return { typed: t, answers: { event: t.event, damage, analysed, relation: { how: "starts" } } };
 }
 
-module.exports = { answersFrom, openEvents, Refused };
+// A data contract: what was agreed with an organisation, before a crisis, about questions 2 to 4.
+// The same rules as a delivery's answers, with one difference: an area is agreed as the way the
+// analysed buildings are given, and which file it is differs for every delivery, so no link is
+// part of the contract. Returns { typed, damage, analysed }. Throws Refused like answersFrom.
+const CONTRACT_FIELDS = ["column", "kind", "damaged", "not_damaged", "not_assessed", "when", "threshold", "analysed"];
+function contractFrom(body) {
+  const t = typedFrom(body, CONTRACT_FIELDS);
+  const damage = damageOf(t);
+  const analysed = t.analysed === "area" ? { mode: "area_file" } : analysedOf(t, damage);
+  return { typed: t, damage, analysed };
+}
+
+module.exports = { answersFrom, contractFrom, openEvents, Refused };
