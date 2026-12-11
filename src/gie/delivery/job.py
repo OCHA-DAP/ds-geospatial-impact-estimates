@@ -135,6 +135,14 @@ def check_one(item: dict, *, read, build) -> dict:
         reading = read(item["link"])
     except ReadFailed as e:
         return {"outcome": "error", "reason": str(e)}
+    if reading.get("version") != specification.READING_VERSION:
+        # The reader and the specification come from one checkout, so this is a mistake of ours.
+        # specification.build would refuse it too, in words meant for a person at the command line.
+        reason = (
+            f"the reader made a reading of version {reading.get('version')!r}, and a specification "
+            f"is built from version {specification.READING_VERSION}"
+        )
+        return {"outcome": "error", "reason": reason}
     if reading.get("refused"):
         return {
             "outcome": "could_not_be_read",

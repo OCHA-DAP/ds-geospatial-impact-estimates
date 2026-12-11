@@ -89,13 +89,21 @@ def _check(worklist: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
     for item in json.loads(worklist.read_text()):
         number = int(item["n"])
-        result = job.check_one(
-            item, read=lambda link, n=number: _read(link, out / str(n)), build=specification.build
-        )
+        try:
+            result = job.check_one(
+                item,
+                read=lambda link, n=number: _read(link, out / str(n)),
+                build=specification.build,
+            )
+        except Exception as e:  # noqa: BLE001
+            # A bug of ours, met on this delivery's file. It is not swallowed: this delivery is
+            # recorded as an error of ours, with what was raised, and `record` then ends the run
+            # red. Letting it stop this part would turn every other delivery of the run into an
+            # error too, and after three runs they would all stay that way.
+            result = {"outcome": "error", "reason": f"{type(e).__name__}: {e}"}
         (out / f"{number}.json").write_text(json.dumps(result, indent=1))
-        print(
-            f"number {number}: {result['outcome']}"
-        )  # the outcome and nothing more: the log is public
+        # the outcome and nothing more: the log is public
+        print(f"number {number}: {result['outcome']}")
     return 0
 
 

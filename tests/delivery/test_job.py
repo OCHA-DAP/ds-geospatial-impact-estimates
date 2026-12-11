@@ -233,14 +233,14 @@ def test_record_stops_on_what_it_cannot_place(registry):
 
 def test_check_one_turns_a_reading_and_the_answers_into_an_outcome():
     item = {"n": 1, "link": LINK, "answers": ANSWERS}
-    refused = {"refused": {"reason": "totals per district, no shapes"}, "file": {}}
+    refused = {"version": 1, "refused": {"reason": "totals per district, no shapes"}, "file": {}}
     assert job.check_one(item, read=lambda link: refused, build=None) == {
         "outcome": "could_not_be_read",
         "reason": "totals per district, no shapes",
         "reading": refused,
     }
 
-    reading = {"refused": None, "layers": [{}]}
+    reading = {"version": 1, "refused": None, "layers": [{}]}
 
     def no_such_column(reading_, answers):
         raise job.specification.SpecificationError("the file has no column named damage_class")
@@ -270,3 +270,13 @@ def test_check_one_turns_a_reading_and_the_answers_into_an_outcome():
         KeyError
     ):  # anything else is a bug: it stops the part, it is not dressed as an outcome
         job.check_one(item, read=a_bug, build=None)
+
+
+def test_a_reading_of_another_version_is_our_error_never_the_providers():
+    # the reader and the specification come from one checkout, so this is a mistake of ours;
+    # specification.build words it for whoever runs the commands by hand
+    item = {"n": 1, "link": LINK, "answers": ANSWERS}
+    old = {"version": job.specification.READING_VERSION + 1, "refused": None}
+    got = job.check_one(item, read=lambda link: old, build=job.specification.build)
+    assert got["outcome"] == "error"
+    assert "version" in got["reason"]

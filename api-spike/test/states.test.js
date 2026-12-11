@@ -58,3 +58,23 @@ test("what the job keeps beside the deliveries is never listed as a delivery", a
   assert.equal((await mine()).length, 1);
   assert.deepEqual((await queue()).map((d) => d.delivery), [DELIVERY]);
 });
+
+test("a folder listing that does not fit in one page is an error, never a list with deliveries missing", async () => {
+  // The job keeps several records beside each delivery, so the folder grows faster than before.
+  // Storage returns a listing in pages; this API reads one. Past that it must say so.
+  start();
+  const real = global.fetch;
+  global.fetch = async (url, opts) => {
+    const r = await real(url, opts);
+    if (!String(url).includes("comp=list")) return r;
+    const body = await r.text();
+    return { ...r, text: async () => `${body}<NextMarker>2!88!bW9yZQ--</NextMarker>` };
+  };
+  try {
+    for (const [handler, as] of [[submissions, PROVIDER], [review, REVIEWER]]) {
+      const r = await call(handler, { as });
+      assert.equal(r.status, 500);
+      assert.match(r.body.message, /more records than one listing returns/);
+    }
+  } finally { global.fetch = real; }
+});

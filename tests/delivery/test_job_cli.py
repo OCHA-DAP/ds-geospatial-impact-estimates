@@ -167,3 +167,22 @@ def test_plan_and_record_need_the_folders_key_or_a_folder(cli, folder, capsys):
     assert KEY_VARIABLE in capsys.readouterr().err
     assert not (folder / "w.json").exists()
     assert EVENT  # (imported for the fixtures above)
+
+
+def test_one_delivery_that_trips_a_bug_does_not_sink_the_others(cli, folder, monkeypatch, capsys):
+    worklist, results = folder / "worklist.json", folder / "results"
+    items = [{"n": n, "link": LINK, "answers": ANSWERS} for n in (1, 2, 3)]
+    worklist.write_text(json.dumps(items))
+
+    def check_one(item, *, read, build):
+        if item["n"] == 2:
+            raise KeyError("layers")  # a bug of ours, met on one delivery's file
+        return {"outcome": "fits", "reading": {}, "spec": {}}
+
+    monkeypatch.setattr(cli.job, "check_one", check_one)
+    assert cli.main(["check", "--worklist", str(worklist), "--out", str(results)]) == 0
+    got = {n: json.loads((results / f"{n}.json").read_text()) for n in (1, 2, 3)}
+    assert [got[n]["outcome"] for n in (1, 2, 3)] == ["fits", "error", "fits"]
+    assert got[2]["reason"] == "KeyError: 'layers'"  # kept for the maintainer, in the folder
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == ["number 1: fits", "number 2: error", "number 3: fits"]

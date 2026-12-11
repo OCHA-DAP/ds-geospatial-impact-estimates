@@ -173,6 +173,10 @@ async function listBlobs() {
   const r = await fetch(u, { headers: blobHeaders() });
   if (!r.ok) throw new Error(`blob listing failed: HTTP ${r.status}`);
   const xml = await r.text();
+  // Storage returns a listing in pages and names the next page in <NextMarker>. This function
+  // reads one page. A longer folder must stop here: carrying on would show pages with deliveries
+  // missing, and nothing would say so.
+  if (/<NextMarker>[^<]+<\/NextMarker>/.test(xml)) throw new Error("the registry folder holds more records than one listing returns; the listing has to be read in pages before any page can be trusted");
   return [...xml.matchAll(/<Blob><Name>([^<]+)<\/Name>.*?<Last-Modified>([^<]+)<\/Last-Modified>.*?<Content-Length>(\d+)<\/Content-Length>/gs)].map((m) => ({ name: m[1], modified: m[2], bytes: Number(m[3]) }));
 }
 // Parsed JSON with the version it was read at, or null when the blob does not exist.
