@@ -20,7 +20,8 @@ table.subs a { color:var(--hdx-primary-6); }
 .routes { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:.6rem 0 .4rem; font-size:var(--hdx-fs-s); }
 #contract p { font-size:var(--hdx-fs-s); max-width:none; margin:0 0 .4rem; } #contract p.or { margin:0 0 1.4rem; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
-.members li { margin:0 0 4px; font-size:13.5px; overflow-wrap:anywhere; }
+.members li { margin:0 0 4px; font-size:13.5px; overflow-wrap:anywhere; } .members li .btn { margin-left:8px; }
+#membermsg { font-size:13px; margin:6px 0 1rem; } #membermsg.bad { color:var(--hdx-error-6); }
 /* people who asked to join, waiting for a member to decide */
 .asked { border-left:3px solid var(--hdx-warning-5); background:var(--hdx-warning-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 1rem; font-size:13.5px; max-width:none; }
 .asked ul { list-style:none; margin:10px 0 0; padding:0; } .asked li { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 8px; }
@@ -48,9 +49,10 @@ table.subs a { color:var(--hdx-primary-6); }
 <div id="subs">loading …</div>
 
 <h2 id="members-h">Members</h2>
-<p class="help">Everyone who can sign in with their own address and submit for this organisation. A colleague asks to join by picking the organisation on the registration page, and any member lets them in here.</p>
+<p class="help">Everyone who can sign in with their own address and submit for this organisation. A colleague asks to join by picking the organisation on the registration page, and any member lets them in here. Any member can also remove a member, or leave. The last member cannot be removed this way; the review team can do it.</p>
 <div id="waiting"></div>
 <ul class="members" id="members"></ul>
+<p id="membermsg"></p>
 </div>
 </main></div>
 <script src="/form-spike/_delivery.js"></script>
@@ -66,8 +68,31 @@ const fmtDate = (iso) => iso ? new Date(iso).toLocaleString(undefined, { dateSty
 // Only a web address becomes a link. Earlier records hold whatever was typed into the long form.
 const linkCell = (u, label) => !u ? '<span class="muted">none</span>' : /^https:\/\//i.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)}</a>` : `<span class="muted">${esc(label)}: not a web link</span>`;
 let ME = null;
-function renderMembers(ms) {
-  $("members").innerHTML = ms.map((m) => `<li><b><bdi>${esc(m.name || "")}</bdi></b> <bdi>${esc(m.email)}</bdi>${m.email === ME ? ' <span class="chip chip-ok">you</span>' : ""}</li>`).join("");
+// The members. Any member removes another member, or leaves (ADR-0056), but not the last one:
+// nobody would be left to let people in. A removal asks once more before it is sent. `said` is
+// what the last removal answered.
+let MEMBERS = [], ARMED = null;
+function renderMembers(ms, said) {
+  MEMBERS = ms;
+  $("members").innerHTML = ms.map((m, i) => {
+    const self = m.email === ME;
+    const act = ms.length < 2 ? "" : ARMED === m.email
+      ? `<button class="btn" data-i="${i}" data-act="remove">${self ? "Confirm: leave" : "Confirm: remove"}</button><button class="btn btn-2" data-act="cancel">Cancel</button>`
+      : `<button class="btn btn-2" data-i="${i}" data-act="arm">${self ? "Leave" : "Remove"}</button>`;
+    return `<li><b><bdi>${esc(m.name || "")}</bdi></b> <bdi>${esc(m.email)}</bdi>${self ? ' <span class="chip chip-ok">you</span>' : ""}${act}</li>`;
+  }).join("");
+  $("membermsg").className = said && !said.ok ? "bad" : "";
+  $("membermsg").textContent = said ? said.message : "";
+}
+async function removeMember(m) {
+  for (const b of $("members").querySelectorAll("button")) b.disabled = true;
+  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: m.email, decision: "remove" }) });
+  ARMED = null;
+  if (d.ok && d.left) { // they are no longer a member: this page is not theirs any more
+    $("body").innerHTML = `<p>${esc(d.message)} To join again, ask on the <a href="/form-spike/signup.html">registration page</a>; a member lets you in.</p>`;
+    return;
+  }
+  renderMembers(d.ok ? d.members : MEMBERS, { ok: d.ok === true, message: d.message || `HTTP ${d.status}` });
 }
 // People who asked to join this organisation: a member lets each in, or declines. The address
 // comes first, because the name is only what the person typed. Each is shown in a run of text of
@@ -183,6 +208,13 @@ function renderSubs(d) {
   renderMembers(d.members || []); $("body").hidden = false;
   ORG_NAME = d.org.name;
   $("waiting").addEventListener("click", (e) => { const b = e.target.closest("button[data-decision]"); if (b) decideJoin(WAITING[Number(b.dataset.i)], b.dataset.decision); });
+  $("members").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-act]");
+    if (!b) return;
+    if (b.dataset.act === "remove") return removeMember(MEMBERS[Number(b.dataset.i)]);
+    ARMED = b.dataset.act === "arm" ? MEMBERS[Number(b.dataset.i)].email : null;
+    renderMembers(MEMBERS);
+  });
   renderWaiting(await api("/api/members"));
   renderContract(await api("/api/contract"));
   renderSubs(await api("/api/submissions"));
