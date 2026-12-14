@@ -1,7 +1,7 @@
 ---
 status: "accepted"
 date: 2026-12-14
-deciders: Zack Arno (delegated to Claude, 2026-12-14)
+deciders: Zack Arno (2026-12-14; the app left to Claude, the language as decided in ADR-0044)
 ---
 
 # The provider site's API runs in an app of its own, linked to the site and VNet-integrated
@@ -16,47 +16,57 @@ VNet-integrate, linked to the site as its backend. The site keeps its address an
 on the same origin (ADR-0045).
 
 ADR-0044 named the project's App Service, `chd-ds-geospatial-impact-viewer`, as that app
-because it already existed. Two things have changed since:
+because it already existed. It also decided the API's language: Python, with the spike's Node
+handlers rewritten before any feature was added. Two things have changed since:
 
 * That App Service is the viewer's fallback, and its deploys have failed since July (issue 11),
   which may retire it.
-* The API was to be rewritten in Python before it grew. It was not: joining, members, data
-  contracts, corrections and review were all added in Node. Today it is about 1,100 lines
-  across 13 routes, with 96 tests.
+* The rewrite did not happen. Joining, members, data contracts, corrections and review were all
+  added in Node, against ADR-0044. Today the API is about 1,100 lines across 13 routes, with
+  over 100 tests.
 
-Which app should the API move to, and in which language?
+Which app should the API move to?
 
 ## Decision Drivers
 
 * Reach Postgres over its private endpoint from the app that serves the site's `/api`.
 * Keep the site's address and a same-origin `/api` (cookies, no CORS).
 * The VNet integration is OICT's to do and has the longest wait of the IT dependencies (the
-  provider registry design, 2026-11-27). The request names the app it is for.
+  provider registry design, 2026-11-27). The request names the app it is for, not its language.
 * No new cost: the team's shared App Service plan already hosts VNet-integrated apps.
-* The team's conventions: Python, and `ocha-stratus` for database access.
+* The team's conventions: Python, and `ocha-stratus` for database access (ADR-0044).
 * What the move costs in code before the registry can use Postgres.
 
 ## Considered Options
 
 1. The viewer's App Service, `chd-ds-geospatial-impact-viewer` (ADR-0044 as written).
-2. A new App Service in the shared plan, named for the provider site, running a Python rewrite
-   of the API (ADR-0044's language decision).
-3. A new Function App in the shared plan, named for the provider site, running today's Node
-   functions as they are, with the move to Python decided separately.
+2. A new App Service in the shared plan, named for the provider site, running the API in Python
+   as a web application.
+3. A new Function App in the shared plan, named for the provider site, running the API in
+   Python as functions.
+4. A new Function App in the shared plan, running today's Node functions as they are.
 
 ## Decision Outcome
 
-Chosen option 3 (2026-12-14; Zack Arno left the choice to Claude, "you do it all", and this is
-the option recommended to him): a Function App `chd-ds-cda-submission-api` in the shared plan,
-linked as the provider site's backend. We create the app, deploy the current functions to it
-with as little change as the runtime needs (below), and link it. OICT is asked for outbound
-VNet integration only, on the same subnet as the team's other integrated app in that plan. The
-registry then moves from blob to Postgres behind the interface the routes already use
-(ADR-0044's final steps).
+Chosen option 3 (2026-12-14): a Function App `chd-ds-cda-submission-api` in the shared plan,
+running the API in Python, linked as the provider site's backend.
 
-It is the option that reaches Postgres with the least code moved first. The request to OICT
-names an app that serves only the provider site. The viewer's fallback can then be retired or
-fixed on its own (issue 11).
+The language is ADR-0044's. The Node routes are rewritten in Python first, with their tests and
+the same URLs, and run as the site's built-in functions, which Static Web Apps also run in
+Python (ADR-0044). The same code then moves to the Function App unchanged, and the registry
+moves from blob to Postgres through `ocha-stratus`, behind the interface the routes already use
+(ADR-0044's final steps). OICT is asked for outbound VNet integration only, on the same subnet
+as the team's other integrated app in that plan. The request names the app, not its language,
+so it can go before the rewrite.
+
+A Function App rather than an App Service because the routes keep their shape as functions: the
+same Python code runs as the site's built-in functions now and in the Function App later, with
+no web framework in between. The request to OICT names an app that serves only the provider
+site, and the viewer's fallback can be retired or fixed on its own (issue 11).
+
+Option 4 was this record's first proposal on 2026-12-14, to move sooner, and was marked
+accepted when Zack Arno left the choice to Claude. He pointed out the same day that ADR-0044's
+Python decision stands; it is rejected below.
 
 Checked in Microsoft's documentation on 2026-12-14 (sources below):
 
@@ -72,18 +82,18 @@ Checked in Microsoft's documentation on 2026-12-14 (sources below):
 * Regional VNet integration is outbound, reaches private endpoints, and uses the network's DNS
   (the private zone `privatelink.postgres.database.azure.com`). The app and the network must be
   in the same region.
-* Node 20 is no longer a supported runtime for Azure Functions: the app runs Node 22, and the
-  functions are tested on it before the move. Their `function.json` layout (the v3 model) is
-  supported on Node 22.
+* Node 20, today's runtime, is no longer supported for Azure Functions. That no longer matters
+  once the API is Python.
 * An App Service plan needs Always On for the functions not to go idle, and a Function App
   needs a storage account of its own.
 
 ### Consequences
 
+* Good, because the API and the pipelines share one language, and database access uses
+  `ocha-stratus` (ADR-0044's drivers).
 * Good, because the request to OICT can go now, for an app named for what it serves.
-* Good, because today's functions and their tests move with little change.
-* Bad, because the API stays in Node for longer, against ADR-0044's one-language decision. Its
-  database access will not use `ocha-stratus`.
+* Bad, because the rewrite comes first: about 1,100 lines of routes and their tests, days of
+  work with no change a provider can see.
 * Bad, because the site and its API become two resources to deploy and keep in step.
 * Bad, because pull-request previews lose the API: a linked backend cannot serve a Static Web
   Apps pull-request environment, and with `api_location` empty a preview has no built-in
@@ -101,24 +111,31 @@ Checked in Microsoft's documentation on 2026-12-14 (sources below):
 * Bad, because it is the viewer's fallback, and retiring that would take the API with it.
 * Bad, because its deploys have failed since July (issue 11).
 
-### A new App Service running a Python rewrite
+### A new App Service running the API in Python
 
-* Good, because it follows the team's conventions, and the API and the pipelines share one
-  language (ADR-0044's drivers).
-* Bad, because the rewrite of the API and its tests comes before the move: weeks with no change
-  a provider can see.
+* Good, because it follows the team's conventions.
+* Bad, because a web application cannot run as the site's built-in functions, so the Python API
+  could only go live once the App Service exists and is linked.
+
+### A new Function App running the API in Python
+
+* Good, because the same code runs as the site's built-in functions now and in the Function App
+  later.
+* Bad, because the rewrite comes first.
 
 ### A new Function App running today's Node functions
 
 * Good, because the move is a deploy and a link, not a rewrite.
-* Neutral, because the Python question stays open, to be decided on its own.
-* Bad, because of the Consequences above.
+* Bad, because it goes against ADR-0044: two languages for the back end, and database access
+  written in Node without `ocha-stratus`.
+* Bad, because Node 20 is no longer supported for Azure Functions: the code would move to
+  Node 22 and be tested again anyway.
 
 ## More Information
 
-Amends ADR-0044 on which app runs the API, and reopens its language decision rather than
-settling it. The network names for the request are in the team's internal knowledge base,
-which keeps them out of public repositories.
+Amends ADR-0044 on which app runs the API: a Function App of its own, not the viewer's App
+Service. ADR-0044's language decision, Python, stands. The network names for the request are in
+the team's internal knowledge base, which keeps them out of public repositories.
 
 Microsoft's documentation read on 2026-12-14:
 [bring your own functions](https://learn.microsoft.com/en-us/azure/static-web-apps/functions-bring-your-own),
