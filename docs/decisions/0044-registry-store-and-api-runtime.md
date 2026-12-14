@@ -114,3 +114,7 @@ integration is granted; the move and the data migration are the plan's final ste
 **Correction, 2026-12-08.** The 250 MB and 500 MB quoted above are the site's storage
 quotas, not the limit on the API package. A deploy test measured that limit: 100 MB, counted
 on the zipped package (ADR-0049). The conclusion is unchanged: ocha-stratus does not fit.
+
+**Amendment proposed, 2026-12-14.** [ADR-0058](0058-the-provider-sites-api-runs-in-an-app-of-its-own.md)
+proposes that the API move to an app of its own, named for the provider site, rather than to the
+viewer's App Service, and reopens the question of its language.

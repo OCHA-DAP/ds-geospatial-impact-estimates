@@ -1,5 +1,5 @@
 ---
-status: "superseded"
+status: "superseded by ADR-0015"
 date: 2026-06-28
 deciders: zackarno
 superseded-by: 0015-impact-v2-vector-damage
@@ -29,6 +29,10 @@ sources, given (a) it has no native "analysed area" layer and (b) ~3.7M of the
 * Be honest about what the proxy is (screening, not confirmed damage).
 * Don't break the (currently untiled) browser agreement view at 3.7M points.
 * Ship something usable now; the proper version follows the tiling work.
+
+## Considered Options
+
+Not recorded when this was written. Each part of the Decision Outcome names the choice made.
 
 ## Decision Outcome
 

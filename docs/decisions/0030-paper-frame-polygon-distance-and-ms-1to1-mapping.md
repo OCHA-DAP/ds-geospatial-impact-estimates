@@ -101,7 +101,8 @@ to `"centroid"` / `"intersects"` reproduces it from the same code. The refreeze 
   `exploratory/paper/brief_numbers.py` (inline `{python}` expressions), so the next refreeze
   re-points the prose on render instead of by hand.
 * Neutral: the two ADRs numbered 0029 (this repo has a numbering collision) are both left as
-  is; this ADR amends the frozen-v3 one.
+  is; this ADR amends the frozen-v3 one. (On 2026-12-14 the CEMS one was renumbered 0057; 0029 is
+  now the frozen-v3 one alone.)
 
 ## Amendment 2026-09-14: one footprint-mapping rule for every own-footprint product
 

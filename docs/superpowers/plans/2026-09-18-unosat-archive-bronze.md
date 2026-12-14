@@ -198,7 +198,7 @@ Expected: FAIL with `ModuleNotFoundError: No module named 'gie.unosat'`
 
 The archive lands in container ``global`` under ``unosat/`` because it is a
 general historical corpus, not event-scoped project data (same reasoning as
-the CEMS flood archive, ADR-0029). Bronze is content-addressed: one object
+the CEMS flood archive, ADR-0057). Bronze is content-addressed: one object
 per distinct sha256, because HDX datasets are cumulative snapshots that
 re-ship the same zip many times (spec §Decisions).
 """
