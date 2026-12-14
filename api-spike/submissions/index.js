@@ -1,6 +1,14 @@
 const lib = require("../shared/lib");
+const EVENTS = require("../shared/events.json").map((e) => e.id);
 // The signed-in organisation's submissions, as table rows: the records are read back from the
 // spike folder and summarised. Scoped to the organisation (no cross-organisation listing).
+// A delivery's name starts with its organisation's key, and one key can be the start of another's
+// ("reach", "reach_initiative"). So a name only makes a record a candidate: a record is listed when
+// the record itself names this organisation. One that cannot be read, or that names another
+// organisation or none, is listed as an error only where its name is exactly this organisation's
+// (an event the site knows, then a moment); anywhere else it is left out and logged, since whose
+// it is cannot be told.
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.json$/;
 module.exports = lib.guarded(async function (context, req) {
   const s = lib.sessionFrom(req);
   if (!s) return lib.json(context, 401, { ok: false, message: "Sign in first." });
@@ -17,11 +25,22 @@ module.exports = lib.guarded(async function (context, req) {
   // So do the states the delivery job writes.
   const stated = new Set(all.map(rel).filter((r) => r.startsWith(`${lib.STATE_PREFIX}/`)).map((r) => r.slice(lib.STATE_PREFIX.length + 1)));
   const rows = [];
-  for (const b of mine.slice(-100).reverse()) {
+  const exactly = (r) => { const rest = r.slice(11 + slug.length + 1); return EVENTS.some((ev) => rest.startsWith(`${ev}_`) && MOMENT.test(rest.slice(ev.length + 1))); };
+  const wrong = (r, why) => {
+    if (exactly(r)) return rows.push({ saved_to: r, error: why });
+    context.log.error(`${r}: ${why}. Its name is not exactly ${slug}'s, so it is left out of ${slug}'s list.`);
+  };
+  for (const b of mine.slice().reverse()) {
+    if (rows.length >= 100) break;
     const r = rel(b);
     let d;
-    try { d = await lib.getJson(r); } catch (e) { rows.push({ saved_to: r, error: e.message }); continue; }
-    if (!d) { rows.push({ saved_to: r, error: "record vanished between listing and read" }); continue; }
+    try { d = await lib.getJson(r); } catch (e) { wrong(r, e.message); continue; }
+    if (!d) { wrong(r, "record vanished between listing and read"); continue; }
+    if (!d.organisation || d.organisation.slug !== slug) {
+      if (!d.organisation) wrong(r, "the record names no organisation");
+      else if (exactly(r)) rows.push({ saved_to: r, error: "the record names another organisation" }); // nothing it holds is shown
+      continue; // otherwise another organisation's, whose key starts with this one's
+    }
     const f = d.form || {};
     let processing;
     try { processing = lib.processingState(stated.has(r) ? await lib.getJson(lib.stateRel(r)) : null, false); }
