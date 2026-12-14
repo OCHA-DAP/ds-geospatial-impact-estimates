@@ -115,63 +115,86 @@ def _moment(path: str) -> str:
     return path[-29:-5]
 
 
+def _order(path: str) -> tuple[str, str]:
+    """Deliveries in the order they were submitted; the path breaks a tie in one millisecond."""
+    return _moment(path), path
+
+
 def superseded(
-    corrects: Mapping[str, str], organisation: Mapping[str, str | None], accepted: Set[str]
-) -> dict[str, str]:
-    """Each delivery that no longer counts, with the accepted correction that takes its place.
+    corrects: Mapping[str, object], organisation: Mapping[str, str | None], accepted: Set[str]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Which deliveries no longer count, and which corrections are broken (ADR-0055).
 
-    ``corrects`` maps each correction to the delivery it names, ``organisation`` maps every
-    delivery in the registry to its organisation, and ``accepted`` holds the deliveries whose
-    last decision is "accepted".
+    ``corrects`` maps each correction to what its record names as the delivery it corrects,
+    ``organisation`` maps every delivery in the registry to its organisation (None when the
+    record names none), and ``accepted`` holds the deliveries whose last decision is "accepted".
 
-    The rule (ADR-0055): a family is a delivery, every correction of it, every correction of
-    those, and so on. Once a family holds an accepted correction, the newest accepted one takes
-    the family's place, and every member submitted before it is out. A member submitted after
-    it, such as a correction waiting for its review, is not: it is checked and reviewed like
-    any delivery. So a chain of corrections counts once, and so do two corrections of the same
-    delivery.
+    Returns ``(out, broken)``. ``out`` maps each delivery that no longer counts to the accepted
+    correction that took its place. ``broken`` maps each correction that names no usable
+    delivery (one missing from the registry, of another organisation, not earlier, or whose
+    record names no organisation) to the reason. A broken correction replaces nothing; what is
+    done about it is the caller's to say.
 
-    A correction must name an earlier delivery of its own organisation that is in the registry.
-    One that does not comes from a broken record and raises SubmissionError."""
+    The rule: a family is a delivery, every correction of it, every correction of those, and
+    so on. Once a family holds an accepted correction, the newest accepted one takes the
+    family's place, and every member submitted before it is out. A member submitted after it,
+    such as a correction waiting for its review, is not: it is checked and reviewed like any
+    delivery. So a chain of corrections counts once, and so do two corrections of the same
+    delivery. What counts follows the decisions as they stand: when an accepted correction is
+    returned later, what it replaced counts again until a correction in the family is accepted.
+    """
+    broken: dict[str, str] = {}
+    valid: dict[str, str] = {}
     for fix, earlier in corrects.items():
-        _check_corrects(fix, earlier)
-        if earlier not in organisation:
-            raise SubmissionError(f"{fix} corrects {earlier}, which is not in the registry")
-        if not organisation[earlier] or not organisation.get(fix):
-            raise SubmissionError(
+        if not isinstance(earlier, str) or not DELIVERY_NAME.match(earlier):
+            broken[fix] = f"{fix} corrects {earlier!r}, which is not a delivery's path"
+        elif earlier not in organisation:
+            broken[fix] = f"{fix} corrects {earlier}, which is not in the registry"
+        elif not organisation[earlier] or not organisation.get(fix):
+            broken[fix] = (
                 f"{fix} corrects {earlier}, and one of the two records names no organisation"
             )
-        if organisation[earlier] != organisation[fix]:
-            raise SubmissionError(f"{fix} corrects {earlier}, a delivery of another organisation")
-        if _moment(earlier) >= _moment(fix):
-            raise SubmissionError(f"{fix} corrects {earlier}, which is not earlier")
+        elif organisation[earlier] != organisation[fix]:
+            broken[fix] = f"{fix} corrects {earlier}, a delivery of another organisation"
+        elif _moment(earlier) >= _moment(fix):
+            broken[fix] = f"{fix} corrects {earlier}, which is not earlier"
+        else:
+            valid[fix] = earlier
 
-    def first_of(path: str) -> str:  # each step goes to an earlier delivery, so this ends
-        while path in corrects:
-            path = corrects[path]
-        return path
+    def first_of(path: str) -> str:
+        # Each step goes to an earlier delivery, so this ends; the bound guards that promise.
+        for _ in range(len(valid) + 1):
+            if path not in valid:
+                return path
+            path = valid[path]
+        raise SubmissionError(f"{path}: its chain of corrections comes back to itself")
 
     families: dict[str, list[str]] = {}
     for path in organisation:
         families.setdefault(first_of(path), []).append(path)
     out: dict[str, str] = {}
     for members in families.values():
-        fixes = [m for m in members if m in corrects and m in accepted]
+        fixes = [m for m in members if m in valid and m in accepted]
         if not fixes:
             continue
-        newest = max(fixes, key=_moment)
-        out.update({m: newest for m in members if _moment(m) < _moment(newest)})
-    return out
+        newest = max(fixes, key=_order)
+        out.update({m: newest for m in members if _order(m) < _order(newest)})
+    return out, broken
 
 
 def corrected(deliveries: Iterable[Delivery]) -> dict[str, str]:
-    """``superseded`` for parsed deliveries: each that no longer counts, and what replaced it."""
+    """``superseded`` for parsed deliveries: each that no longer counts, and what replaced it.
+    A broken correction raises SubmissionError: what is read here is listed or counted, and a
+    broken record must not be counted as if it were fine."""
     deliveries = list(deliveries)
-    return superseded(
+    out, broken = superseded(
         {d.path: d.corrects for d in deliveries if d.corrects},
         {d.path: d.organisation for d in deliveries},
         {d.path for d in deliveries if d.state == "accepted"},
     )
+    if broken:
+        raise SubmissionError("; ".join(sorted(broken.values())))
+    return out
 
 
 def for_event(deliveries: list[Delivery], event: str) -> list[Delivery]:
@@ -181,7 +204,11 @@ def for_event(deliveries: list[Delivery], event: str) -> list[Delivery]:
 
 def accepted_for_event(deliveries: list[Delivery], event: str) -> list[Delivery]:
     """This event's accepted deliveries that still count, newest first. Pass every delivery,
-    not only this event's: a correction can move a delivery to another event."""
+    not only this event's: a correction can move a delivery to another event.
+
+    Newest first means by when each was submitted. It is not the order of a line, where a
+    correction takes the place of what it corrects (ADR-0055); nothing here computes that yet,
+    so nothing may read this order as precedence."""
     out = corrected(deliveries)
     return [d for d in for_event(deliveries, event) if d.state == "accepted" and d.path not in out]
 

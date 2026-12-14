@@ -8,7 +8,6 @@ import pytest
 
 from gie.delivery import job
 from gie.delivery.registry import FolderRegistry
-from gie.submissions import SubmissionError
 
 EVENT = "20260624-ve-earthquake-rehearsal"
 LINK = "https://data.humdata.org/dataset/sample-damage-assessment/resource/11111111-2222-3333-4444-555555555555"
@@ -317,7 +316,51 @@ def test_until_its_correction_is_accepted_a_delivery_is_still_taken(registry):
         registry.put(job.state_path(FIRST), {"delivery": FIRST, "states": []})
 
 
-def test_plan_stops_on_a_correction_of_another_organisations_delivery(registry):
-    _correction_of(registry, SECOND, "accepted")  # SECOND is example_lab's
-    with pytest.raises(SubmissionError, match="another organisation"):
-        job.plan(registry, run="run-1", now=NOW)
+def test_a_broken_correction_is_stated_as_an_error_and_the_job_goes_on(registry):
+    _correction_of(registry, SECOND, "accepted")  # SECOND is example_lab's: not theirs to correct
+    job.plan(registry, run="run-1", now=NOW)
+    run = registry.get("_runs/run-1.json")
+    assert sorted(run["taken"].values()) == sorted([FIRST, SECOND])  # the others go on
+    assert state_of(registry, CORRECTION)["state"] == "error"
+    assert "another organisation" in state_of(registry, CORRECTION)["reason"]
+    assert "another organisation" in run["broken"][CORRECTION]
+
+
+def test_a_correction_of_a_record_that_names_no_organisation_is_stated_as_an_error(registry):
+    odd = short_form("sample_institute")
+    odd["organisation"] = "sample_institute"  # a string where a record belongs
+    registry.put(FIRST, odd)
+    _correction_of(registry, FIRST, "accepted")
+    job.plan(registry, run="run-1", now=NOW)
+    assert "names no organisation" in state_of(registry, CORRECTION)["reason"]
+
+
+def test_a_correction_whose_review_record_is_malformed_is_stated_as_an_error(registry):
+    _correction_of(registry, FIRST)
+    registry.put(f"_reviews/{CORRECTION}", {"delivery": CORRECTION, "decisions": []})
+    job.plan(registry, run="run-1", now=NOW)
+    assert state_of(registry, CORRECTION)["state"] == "error"
+    assert state_of(registry, FIRST)["state"] == "checking"  # it replaced nothing
+
+
+def test_a_replaced_delivery_a_dead_run_left_checking_is_taken_again(registry):
+    # never left saying it is being checked: it is checked, and has its outcome like any other
+    job.plan(registry, run="run-1", now=NOW)  # takes FIRST and SECOND, and dies
+    _correction_of(registry, FIRST, "accepted")
+    job.plan(registry, run="run-2", now=NOW)
+    run = registry.get("_runs/run-2.json")
+    assert FIRST in run["taken"].values() and FIRST not in run.get("left_out", {})
+
+
+def test_a_delivery_counts_again_when_its_accepted_correction_is_returned(registry):
+    _correction_of(registry, FIRST, "accepted", "returned")
+    job.plan(registry, run="run-1", now=NOW)
+    assert state_of(registry, FIRST)["state"] == "checking"
+
+
+def test_a_replaced_delivery_that_has_its_outcome_is_not_listed_as_left_out(registry):
+    done = {"delivery": FIRST, "states": [{"state": "checked", "at": NOW, "run": "run-0"}]}
+    registry.put(job.state_path(FIRST), done)
+    _correction_of(registry, FIRST, "accepted")
+    job.plan(registry, run="run-1", now=NOW)
+    assert "left_out" not in registry.get("_runs/run-1.json")  # only what it would have taken

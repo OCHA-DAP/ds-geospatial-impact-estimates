@@ -63,6 +63,13 @@ Option 3, with the rules below.
   one takes the family's place, and every member submitted before it is out. A member
   submitted after it, such as a correction waiting for its review, is not. So two corrections
   of the same delivery (two open pages, say) never both count.
+* What counts follows the decisions as they stand. If an accepted correction is returned
+  later, what it replaced counts again, until a correction in the family is accepted. To take
+  a delivery out without a correction to replace it, a reviewer returns it.
+* A correction that names no usable delivery (one missing from the registry, of another
+  organisation, or not earlier) replaces nothing. The site cannot write one; a record edited
+  or deleted by hand can leave one. The job states it as an error on the correction, with the
+  reason, and goes on with the rest. The pipeline's listing stops on it rather than count it.
 * Until the correction is accepted, the earlier delivery stays as it was. An accepted delivery
   is not taken off the map because someone has started to correct it.
 * A correction takes the earlier delivery's place in the order of its line. It does not count
@@ -115,7 +122,8 @@ Why not the others:
 Built: a correction is a new delivery that names the earlier one; the organisation page offers
 it on a delivery that came back; both pages say what a delivery corrects. Step 1 (2026-12-14):
 `gie.submissions.superseded` holds the rule, and the job lists the deliveries it left out, with
-what replaced each, in its run's record (`_runs/<run>.json`, `left_out`).
+what replaced each, in its run's record (`_runs/<run>.json`, `left_out`, and the broken
+corrections under `broken`). `pipelines/submission_queue.py` counts replaced deliveries apart.
 
 To build, in this order:
 

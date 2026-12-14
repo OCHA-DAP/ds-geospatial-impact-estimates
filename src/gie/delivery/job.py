@@ -19,7 +19,10 @@ What it writes, all inside the registry folder (ADR-0044). <delivery> is a deliv
     _states/<delivery>               {delivery, states: [{state, at, run, reason?}, ...]}
                                      appended to, never rewritten; the last entry is the state
     _work/<delivery, no .json>/      reading.json, and spec.json when the answers fit
-    _runs/<run>.json                 {run, taken: {"1": <delivery>, ...}}
+    _runs/<run>.json                 {run, taken: {"1": <delivery>, ...}, left_out?, broken?}
+                                     left_out: each delivery an accepted correction replaced,
+                                     with that correction; broken: each correction that names
+                                     no usable delivery, with the reason (ADR-0055)
 
 A delivery's path holds its organisation's key, and this repository's logs and the files passed
 between jobs are public. So the work list carries a number per delivery and never its path:
@@ -33,7 +36,7 @@ import re
 from collections import Counter
 
 from gie.delivery import specification
-from gie.submissions import DELIVERY_NAME, REVIEW_DIR, review_state, superseded
+from gie.submissions import DELIVERY_NAME, REVIEW_DIR, SubmissionError, review_state, superseded
 
 STATES_DIR = "_states"
 WORK_DIR = "_work"
@@ -88,24 +91,35 @@ def _oldest_first(delivery: str) -> tuple[str, str]:
     return delivery[:10], delivery[-29:]
 
 
-def _corrected(registry, names: set[str], records: dict[str, dict | None]) -> dict[str, str]:
-    """Each delivery that an accepted correction has replaced (ADR-0055; the rule is
-    gie.submissions.superseded). Reads the review records of the corrections only. A broken
-    correction or review record raises SubmissionError: the job stops rather than guess."""
-    corrects: dict[str, str] = {}
+def _corrected(
+    registry, names: set[str], records: dict[str, object]
+) -> tuple[dict[str, str], dict[str, str]]:
+    """ADR-0055 on the registry folder (the rule is gie.submissions.superseded): each delivery
+    that an accepted correction replaced, with that correction, and each correction that is
+    broken, with the reason. Reads the review records of the corrections only. A correction
+    whose review record cannot be read is broken too: it replaces nothing."""
+    corrects: dict[str, object] = {}
     organisation: dict[str, str | None] = {}
     for path, record in records.items():
-        record = record or {}
-        organisation[path] = (record.get("organisation") or {}).get("slug")
-        earlier = (record.get("form") or {}).get("corrects")
-        if earlier is not None:
-            corrects[path] = earlier
-    accepted = set()
+        record = record if isinstance(record, dict) else {}
+        org, form = record.get("organisation"), record.get("form")
+        organisation[path] = org.get("slug") if isinstance(org, dict) else None
+        if isinstance(form, dict) and form.get("corrects") is not None:
+            corrects[path] = form["corrects"]
+    accepted: set[str] = set()
+    unreadable: dict[str, str] = {}
     for fix in corrects:
         review = f"{REVIEW_DIR}/{fix}"
-        if review in names and review_state(registry.get(review), where=review)[0] == "accepted":
-            accepted.add(fix)
-    return superseded(corrects, organisation, accepted)
+        if review not in names:
+            continue
+        try:
+            if review_state(registry.get(review), where=review)[0] == "accepted":
+                accepted.add(fix)
+        except SubmissionError as e:
+            unreadable[fix] = str(e)
+    readable = {f: e for f, e in corrects.items() if f not in unreadable}
+    out, broken = superseded(readable, organisation, accepted)
+    return out, {**broken, **unreadable}
 
 
 def plan(registry, *, run: str, now: str) -> list[dict]:
@@ -117,13 +131,16 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
     in an error of ours, up to MAX_TRIES times. After that it stays an error for a person to
     look at.
 
-    A delivery that an accepted correction has replaced is not taken (ADR-0055). The run's
-    record says which, and what replaced each, under "left_out"; nothing is written on the
-    delivery itself, so it is taken again if that correction is later returned."""
+    A delivery that an accepted correction replaced is not taken (ADR-0055), unless a dead run
+    left it saying it is being checked: then it is checked, so that it has an outcome. The run's
+    record says which were left out, and what replaced each, under "left_out". Nothing is
+    written on them, so one is taken again if its correction is returned later. A correction
+    that names no usable delivery is stated as an error, with the reason, and the run goes on
+    with the rest; the run's record lists each under "broken"."""
     names = registry.names()
     with_state = {n[len(STATES_DIR) + 1 :] for n in names if n.startswith(f"{STATES_DIR}/")}
     records = {n: registry.get(n) for n in names if DELIVERY_NAME.match(n)}
-    corrected = _corrected(registry, set(names), records)
+    corrected, broken = _corrected(registry, set(names), records)
     taken: dict[str, str] = {}
     left_out: dict[str, str] = {}
     worklist: list[dict] = []
@@ -132,18 +149,23 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
         last = states[-1]["state"] if states else None
         if last not in (None, "checking", "error"):
             continue  # it has its outcome
-        if delivery in corrected:
-            left_out[delivery] = corrected[delivery]
-            continue
         tries = max(sum(s["state"] == kind for s in states) for kind in ("checking", "error"))
         if tries >= MAX_TRIES:
             if last == "checking":  # never leave a delivery saying it is being checked
                 reason = f"the job took this delivery {tries} times and never finished"
                 _state(registry, delivery, "error", now=now, run=run, reason=reason)
             continue
-        form = (records.get(delivery) or {}).get("form") or {}
+        record = records.get(delivery)
+        form = record.get("form") if isinstance(record, dict) else None
+        form = form if isinstance(form, dict) else {}
         if form.get("version") != SHORT_FORM:
             continue  # a record of the long form carries no answers: only a reviewer looks at it
+        if delivery in broken:
+            _state(registry, delivery, "error", now=now, run=run, reason=broken[delivery])
+            continue
+        if delivery in corrected and last != "checking":
+            left_out[delivery] = corrected[delivery]
+            continue
         link, answers = form.get("url"), form.get("answers")
         if not (isinstance(link, str) and link and isinstance(answers, dict)):
             reason = "the delivery's record has no link or no answers"
@@ -156,6 +178,8 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
     run_record: dict = {"run": run, "taken": taken}
     if left_out:
         run_record["left_out"] = left_out
+    if broken:
+        run_record["broken"] = broken
     registry.put(_run_path(run), run_record)
     return worklist
 

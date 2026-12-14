@@ -50,11 +50,22 @@ def _count(n: int, one: str, many: str) -> str:
 
 
 def _plan(run: str, worklist: Path, folder: Path | None) -> int:
-    taken = job.plan(
-        _registry(folder), run=run, now=datetime.now(UTC).isoformat(timespec="seconds")
-    )
+    reg = _registry(folder)
+    taken = job.plan(reg, run=run, now=datetime.now(UTC).isoformat(timespec="seconds"))
     worklist.write_text(json.dumps(taken, indent=1))
     print(f"{_count(len(taken), 'delivery', 'deliveries')} taken")
+    # Counts only: which deliveries, and why, are in the run's record in the registry folder.
+    record = reg.get(f"{job.RUNS_DIR}/{run}.json") or {}
+    if record.get("left_out"):
+        n = len(record["left_out"])
+        print(f"{_count(n, 'delivery', 'deliveries')} left out: replaced by an accepted correction")
+    if record.get("broken"):
+        n = len(record["broken"])
+        print(
+            f"{_count(n, 'correction', 'corrections')} that "
+            f"{'names' if n == 1 else 'name'} no usable delivery, stated as "
+            f"{'an error' if n == 1 else 'errors'}"
+        )
     return 0
 
 

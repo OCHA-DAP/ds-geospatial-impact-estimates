@@ -186,3 +186,29 @@ def test_one_delivery_that_trips_a_bug_does_not_sink_the_others(cli, folder, mon
     assert got[2]["reason"] == "KeyError: 'layers'"  # kept for the maintainer, in the folder
     printed = capsys.readouterr()
     assert printed.out.splitlines() == ["number 1: fits", "number 2: error", "number 3: fits"]
+
+
+def test_plan_counts_what_it_left_out_and_never_names_it(cli, folder, capsys):
+    # a correction of another organisation's delivery: stated as an error, counted in the log
+    registry = FolderRegistry(folder / "registry")
+    theirs = FIRST.replace("sample_institute", "example_lab")
+    registry.put(theirs, short_form("example_lab"))
+    fix = FIRST.replace("T10-00", "T11-30")
+    record = short_form("sample_institute")
+    record["form"]["corrects"] = theirs
+    registry.put(fix, record)
+    worklist = folder / "worklist.json"
+    args = [
+        "plan",
+        "--run",
+        "r1",
+        "--worklist",
+        str(worklist),
+        "--folder",
+        str(folder / "registry"),
+    ]
+    assert cli.main(args) == 0
+    printed = capsys.readouterr()
+    assert "1 correction that names no usable delivery, stated as an error" in printed.out
+    for name in ("sample_institute", "example_lab", "another organisation"):
+        assert name not in printed.out + printed.err

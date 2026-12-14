@@ -170,3 +170,24 @@ def test_a_correction_must_name_an_earlier_delivery_of_its_own_organisation_in_t
     for why, broken in cases.items():
         with pytest.raises(submissions.SubmissionError, match=why):
             submissions.corrected([first, theirs, broken])
+
+
+def test_a_correction_that_names_itself_is_broken_not_a_loop():
+    me = _at("10-00")
+    out, broken = submissions.superseded({me: me}, {me: "unosat"}, {me})
+    assert out == {} and "not earlier" in broken[me]
+
+
+def test_a_correction_whose_records_name_no_organisation_is_broken():
+    first, fix = _at("10-00"), _at("11-00")
+    out, broken = submissions.superseded({fix: first}, {first: None, fix: "unosat"}, {fix})
+    assert out == {} and "names no organisation" in broken[fix]
+
+
+def test_two_corrections_in_the_same_millisecond_never_both_count():
+    other = "20260624-ve-earthquake"
+    first = _delivery(_at("10-00"), "accepted")
+    one = _delivery(_at("11-00"), "accepted", corrects=first.path)
+    two = _delivery(_at("11-00", event=other), "accepted", corrects=first.path, event=other)
+    newer, older = max(one.path, two.path), min(one.path, two.path)  # the path breaks the tie
+    assert submissions.corrected([first, one, two]) == {first.path: newer, older: newer}
