@@ -14,6 +14,7 @@ table.queue td, table.contracts td { font-size:13px; } table.contracts a { color
 .history { margin:4px 0 0; padding:0; list-style:none; font-size:12px; color:var(--hdx-neutral-7); } .history li { margin:0 0 2px; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
 .rowmsg { font-size:12px; color:var(--hdx-error-6); }
+#orgmembers .btn { margin:0 0 0 6px; font-size:12px; padding:2px 10px; } #orgmembers li { margin:0 0 4px; }
 </style>
 </head><body><div class="wrap">
 <header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept</p>
@@ -30,6 +31,12 @@ table.queue td, table.contracts td { font-size:13px; } table.contracts a { color
 <h2>Data contracts</h2>
 <p class="help">An organisation's answers to questions 2 to 4 of the form: which column holds the damage, what its values mean, and how the analysed buildings are given. Optional: an organisation without one answers the four questions with each delivery. Its members save it on their organisation page. You can set it up or change it for them here; they are shown that the review team did, and can change it again.</p>
 <div id="contracts">loading …</div>
+</div>
+
+<div id="membersbox">
+<h2>Members</h2>
+<p class="help">Every organisation's members. A member removes another member, or leaves, on their organisation page, but cannot remove the last member; that is done here (ADR-0056). A removal asks once more before it is sent, and nobody is emailed.</p>
+<div id="orgmembers">loading …</div>
 </div>
 </div>
 </main></div>
@@ -95,6 +102,40 @@ async function renderContracts() {
   }).join("");
   $("contracts").innerHTML = `<table class="contracts"><thead><tr><th>Organisation</th><th>Data contract</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }
+// Every organisation's members (ADR-0056). A reviewer removes anyone here, the last member too.
+// `said` is what the last removal answered.
+let ORGS = [], ARMED = null;
+async function loadMembers(said) {
+  const d = await api("/api/members?all=1");
+  if (!d.ok) { $("orgmembers").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the members</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
+  ORGS = d.organisations;
+  showMembers(said);
+}
+function showMembers(said) {
+  const note = said ? `<p class="${said.ok ? "help" : "rowmsg"}">${esc(said.message)}</p>` : "";
+  if (!ORGS.length) { $("orgmembers").innerHTML = `<div class="empty">No organisation is registered yet.</div>${note}`; return; }
+  const rows = ORGS.map((o, i) => {
+    const list = !o.members.length ? '<li class="muted">no members: nobody can let anyone in</li>' : o.members.map((m, j) => {
+      const act = ARMED === `${o.slug}|${m.email}`
+        ? `<button class="btn" data-o="${i}" data-m="${j}" data-act="remove">Confirm: remove</button><button class="btn btn-2" data-act="cancel">Cancel</button>`
+        : `<button class="btn btn-2" data-o="${i}" data-m="${j}" data-act="arm">Remove</button>`;
+      return `<li><b><bdi>${esc(m.name || "")}</bdi></b> <bdi>${esc(m.email)}</bdi> ${act}</li>`;
+    }).join("");
+    return `<tr><td>${esc(o.name)}<br><span class="muted">${esc(o.slug)}</span></td><td><ul class="history">${list}</ul></td></tr>`;
+  }).join("");
+  $("orgmembers").innerHTML = `<table class="contracts"><thead><tr><th>Organisation</th><th>Members</th></tr></thead><tbody>${rows}</tbody></table>${note}`;
+}
+$("orgmembers").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const o = ORGS[Number(b.dataset.o)];
+  if (b.dataset.act !== "remove") { ARMED = b.dataset.act === "arm" ? `${o.slug}|${o.members[Number(b.dataset.m)].email}` : null; return showMembers(); }
+  const m = o.members[Number(b.dataset.m)];
+  for (const x of $("orgmembers").querySelectorAll("button")) x.disabled = true;
+  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: m.email, decision: "remove", organisation: o.slug }) });
+  ARMED = null;
+  await loadMembers({ ok: d.ok === true, message: d.message || `HTTP ${d.status}` });
+});
 async function decide(i, status) {
   const r = ROWS[i], note = $(`note-${i}`).value.trim();
   $(`msg-${i}`).textContent = "saving …";
@@ -112,8 +153,9 @@ $("event").addEventListener("change", render);
   $("session").innerHTML = `<span class="chip chip-ok">signed in</span> <b>${esc(s.email)}</b>${s.name ? ` (${esc(s.name)})` : ""} · <a href="/api/logout">sign out</a>`;
   const d = await api("/api/review");
   $("body").hidden = false;
-  if (d.status === 403) { $("contractsbox").hidden = true; $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">not a reviewer</span> ${esc(d.message || "")} Reviewers are named by the team.</div>`; return; }
+  if (d.status === 403) { $("contractsbox").hidden = true; $("membersbox").hidden = true; $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">not a reviewer</span> ${esc(d.message || "")} Reviewers are named by the team.</div>`; return; }
   renderContracts(); // its own request: it shows even when the queue could not be loaded
+  loadMembers(); // the same
   if (!d.ok) { $("queue").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the queue</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
   ROWS = d.deliveries;
   for (const ev of [...new Set(ROWS.map((r) => r.event).filter(Boolean))].sort()) $("event").insertAdjacentHTML("beforeend", `<option value="${esc(ev)}">${esc(ev)}</option>`);
