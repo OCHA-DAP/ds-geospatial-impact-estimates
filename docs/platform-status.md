@@ -20,8 +20,9 @@ the viewer. That is the next piece of work, and it is larger than a script.
 ### What works
 
 - **Provider site**, live at https://cda-submission-test.unocha.org. A provider can register
-  an organisation, sign in with a link sent to their address (no password), join an
-  organisation that already exists, submit a delivery as a link to its file on HDX and four
+  an organisation, sign in with a link sent to their address (no password), ask to join an
+  organisation that already exists and be let in by one of its members (ADR-0053), submit a
+  delivery as a link to its file on HDX and four
   answers (the event, the damage column, what its values mean, which buildings were analysed:
   ADR-0051), see their organisation's deliveries, correct a returned one, and sign out.
 - **Data contracts.** Optional. A reviewer records what was agreed with an organisation about

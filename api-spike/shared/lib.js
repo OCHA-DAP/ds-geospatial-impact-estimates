@@ -196,6 +196,25 @@ async function putJsonIf(rel, obj, etag) {
   if (!r.ok) throw new Error(`blob write failed for ${rel}: HTTP ${r.status} ${(await r.text()).slice(0, 300)}`);
   return true;
 }
+// People who asked to join an organisation and wait for one of its members to let them in:
+// _joins/<organisation>.json -> { organisation, waiting: [{ email, name, asked_at }] }.
+// A record of its own, never the organisation's: asking is open to anyone, and nothing that
+// anyone can do without signing in may write the record that decides who signs in.
+const JOIN_PREFIX = "_joins";
+const MAX_WAITING = 20; // per organisation: anyone can add a request, so the list has an end
+function joinRel(slug) { return `${JOIN_PREFIX}/${slug}.json`; }
+// An organisation's requests with the version they were read at, so that a write replaces only
+// what was read. No record means nobody has asked: { value, etag: null }. A record that is not
+// shaped like one throws, so a broken list never reads as "nobody is waiting".
+async function joinRequests(slug) {
+  const got = await getJsonWithEtag(joinRel(slug));
+  if (!got) return { value: { organisation: slug, waiting: [] }, etag: null };
+  const v = got.value;
+  if (!v || v.organisation !== slug || !Array.isArray(v.waiting) || v.waiting.some((w) => !w || typeof w.email !== "string")) {
+    throw new Error(`${joinRel(slug)} is malformed: expected { organisation: "${slug}", waiting: [{ email, name, asked_at }, ...] }`);
+  }
+  return got;
+}
 // Who may review. No file means nobody may: a state, not an error. A file that cannot be read
 // or does not have the expected shape throws, so a broken allow-list never reads as "nobody".
 async function reviewers() {
@@ -288,8 +307,9 @@ function guarded(fn) {
     }
   };
 }
-module.exports = { LINK_TTL_S, SESSION_TTL_S, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
+module.exports = { LINK_TTL_S, SESSION_TTL_S, BLOB_REL, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
   findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
   REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
+  JOIN_PREFIX, MAX_WAITING, joinRel, joinRequests,
   STATE_PREFIX, stateRel, processingState,
   sessionFrom, setCookie, origin, json, throttled, clientIp, guarded };

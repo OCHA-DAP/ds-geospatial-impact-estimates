@@ -5,6 +5,34 @@ https://cda-submission-test.unocha.org. This folder is that site: static pages u
 `form-spike/` (the root serves the sign-in page, see `staticwebapp.config.json`), no build step,
 no viewer. The API is the Functions in `api-spike/`. `cda-deploy.yml` deploys both.
 
+## Joining an organisation
+
+A colleague picks their organisation on `/form-spike/signup.html` and asks to join it. One of
+its members lets them in, or declines, on the organisation page (ADR-0053).
+
+- **Asking grants nothing.** `api-spike/join` is open to anyone. It writes the request to
+  `_joins/<organisation>.json`: `{ organisation, waiting: [{ email, name, asked_at }] }`, at most
+  20 per organisation. It never writes the organisation's record or the per-address index,
+  which decide who signs in, and it sends no mail.
+- **An address is plain ASCII here,** with at most 64 characters before the @, and a name has
+  no control characters or marks that reorder text. A member decides on what the page shows
+  them, so it must not be able to look like something else.
+- **Letting in** is `POST /api/members`, by a signed-in member and for their own organisation
+  only. It adds the address to `_organisations/<organisation>.json` with who let them in and
+  when, writes the index entry, and emails the sign-in link to that one address.
+- **Nothing tells the members that someone asked.** They see the request when they open their
+  organisation page, which says at its top how many are waiting.
+- A list of requests that is not shaped like one is an error on the page, never "nobody is
+  waiting".
+- **Previews share the registry.** A preview of a pull request runs that pull request's code
+  against the same folder. One built before this change still offers the open join: delete a
+  preview when its pull request is merged or closed
+  (`az staticwebapp environment delete -n chd-ds-web-cda-submission-test --environment-name <number>`).
+- **Editing an organisation** (`api-spike/signup`, which also registers a new one) needs a
+  signed-in member, under the address they signed in with. A typed address proves nothing:
+  it cannot edit an organisation, add a member, or move a member of one organisation into
+  another.
+
 ## Submitting
 
 A delivery is a link to one file on HDX and four answers: the event, the column that holds the
