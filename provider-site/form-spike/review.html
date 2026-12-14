@@ -105,14 +105,18 @@ async function renderContracts() {
 // Every organisation's members (ADR-0056). A reviewer removes anyone here, the last member too.
 // `said` is what the last removal answered.
 let ORGS = [], ARMED = null;
+// A request that does not reach the site is said as a failure, never left as buttons that stay off.
+const reach = (url, opts) => api(url, opts).catch((e) => ({ ok: false, status: 0, message: `the request did not reach the site (${e.message})` }));
+// `said` is what the last removal answered: it is shown even when the list cannot be loaded again.
+const noteOf = (said) => said ? `<p class="${said.ok ? "help" : "rowmsg"}">${esc(said.message)}</p>` : "";
 async function loadMembers(said) {
-  const d = await api("/api/members?all=1");
-  if (!d.ok) { $("orgmembers").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the members</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
+  const d = await reach("/api/members?all=1");
+  if (!d.ok) { $("orgmembers").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load the members</span> ${esc(d.message || `HTTP ${d.status}`)}</div>${noteOf(said)}`; return; }
   ORGS = d.organisations;
   showMembers(said);
 }
 function showMembers(said) {
-  const note = said ? `<p class="${said.ok ? "help" : "rowmsg"}">${esc(said.message)}</p>` : "";
+  const note = noteOf(said);
   if (!ORGS.length) { $("orgmembers").innerHTML = `<div class="empty">No organisation is registered yet.</div>${note}`; return; }
   const rows = ORGS.map((o, i) => {
     const list = !o.members.length ? '<li class="muted">no members: nobody can let anyone in</li>' : o.members.map((m, j) => {
@@ -132,7 +136,7 @@ $("orgmembers").addEventListener("click", async (e) => {
   if (b.dataset.act !== "remove") { ARMED = b.dataset.act === "arm" ? `${o.slug}|${o.members[Number(b.dataset.m)].email}` : null; return showMembers(); }
   const m = o.members[Number(b.dataset.m)];
   for (const x of $("orgmembers").querySelectorAll("button")) x.disabled = true;
-  const d = await api("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: m.email, decision: "remove", organisation: o.slug }) });
+  const d = await reach("/api/members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: m.email, decision: "remove", organisation: o.slug }) });
   ARMED = null;
   await loadMembers({ ok: d.ok === true, message: d.message || `HTTP ${d.status}` });
 });
