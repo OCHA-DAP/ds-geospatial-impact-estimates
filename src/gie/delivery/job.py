@@ -33,7 +33,7 @@ import re
 from collections import Counter
 
 from gie.delivery import specification
-from gie.submissions import DELIVERY_NAME
+from gie.submissions import DELIVERY_NAME, REVIEW_DIR, review_state, superseded
 
 STATES_DIR = "_states"
 WORK_DIR = "_work"
@@ -88,6 +88,26 @@ def _oldest_first(delivery: str) -> tuple[str, str]:
     return delivery[:10], delivery[-29:]
 
 
+def _corrected(registry, names: set[str], records: dict[str, dict | None]) -> dict[str, str]:
+    """Each delivery that an accepted correction has replaced (ADR-0055; the rule is
+    gie.submissions.superseded). Reads the review records of the corrections only. A broken
+    correction or review record raises SubmissionError: the job stops rather than guess."""
+    corrects: dict[str, str] = {}
+    organisation: dict[str, str | None] = {}
+    for path, record in records.items():
+        record = record or {}
+        organisation[path] = (record.get("organisation") or {}).get("slug")
+        earlier = (record.get("form") or {}).get("corrects")
+        if earlier is not None:
+            corrects[path] = earlier
+    accepted = set()
+    for fix in corrects:
+        review = f"{REVIEW_DIR}/{fix}"
+        if review in names and review_state(registry.get(review), where=review)[0] == "accepted":
+            accepted.add(fix)
+    return superseded(corrects, organisation, accepted)
+
+
 def plan(registry, *, run: str, now: str) -> list[dict]:
     """Take every short-form delivery that has no outcome yet. Returns the work list, which may
     be published: ``[{n, link, answers}]``, with no path, organisation or address.
@@ -95,23 +115,33 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
     A delivery is taken when nothing has taken it, when a run took it and died (only one run
     exists at a time, so a delivery found "checking" was left by a dead one), or when it ended
     in an error of ours, up to MAX_TRIES times. After that it stays an error for a person to
-    look at."""
+    look at.
+
+    A delivery that an accepted correction has replaced is not taken (ADR-0055). The run's
+    record says which, and what replaced each, under "left_out"; nothing is written on the
+    delivery itself, so it is taken again if that correction is later returned."""
     names = registry.names()
     with_state = {n[len(STATES_DIR) + 1 :] for n in names if n.startswith(f"{STATES_DIR}/")}
+    records = {n: registry.get(n) for n in names if DELIVERY_NAME.match(n)}
+    corrected = _corrected(registry, set(names), records)
     taken: dict[str, str] = {}
+    left_out: dict[str, str] = {}
     worklist: list[dict] = []
     for delivery in sorted((n for n in names if DELIVERY_NAME.match(n)), key=_oldest_first):
         states = registry.get(state_path(delivery))["states"] if delivery in with_state else []
         last = states[-1]["state"] if states else None
         if last not in (None, "checking", "error"):
             continue  # it has its outcome
+        if delivery in corrected:
+            left_out[delivery] = corrected[delivery]
+            continue
         tries = max(sum(s["state"] == kind for s in states) for kind in ("checking", "error"))
         if tries >= MAX_TRIES:
             if last == "checking":  # never leave a delivery saying it is being checked
                 reason = f"the job took this delivery {tries} times and never finished"
                 _state(registry, delivery, "error", now=now, run=run, reason=reason)
             continue
-        form = (registry.get(delivery) or {}).get("form") or {}
+        form = (records.get(delivery) or {}).get("form") or {}
         if form.get("version") != SHORT_FORM:
             continue  # a record of the long form carries no answers: only a reviewer looks at it
         link, answers = form.get("url"), form.get("answers")
@@ -123,7 +153,10 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
         taken[str(number)] = delivery
         worklist.append({"n": number, "link": link, "answers": answers})
         _state(registry, delivery, "checking", now=now, run=run)
-    registry.put(_run_path(run), {"run": run, "taken": taken})
+    run_record: dict = {"run": run, "taken": taken}
+    if left_out:
+        run_record["left_out"] = left_out
+    registry.put(_run_path(run), run_record)
     return worklist
 
 

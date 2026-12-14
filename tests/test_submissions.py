@@ -86,3 +86,87 @@ def test_every_mapped_source_is_one_the_viewer_knows():
     assert set(submissions.SOURCE_OF.values()) == {
         "copernicus_ems", "microsoft", "disha", "osu", "hot_osm", "unep_debris", "impact_initiatives", "uh", "list",
     }
+
+
+# ---- corrections (ADR-0055): a delivery stops counting once a correction of it is accepted
+
+
+def _at(time: str, slug: str = "unosat", event: str = EVENT) -> str:
+    """A delivery's path, submitted on 3 December at `time` (HH-MM)."""
+    return f"2026-12-03/{slug}_{event}_2026-12-03T{time}-00-000Z.json"
+
+
+def _delivery(path, *statuses, corrects=None, slug="unosat", event=EVENT):
+    record = _record(slug=slug, event=event)
+    if corrects is not None:
+        record["form"]["corrects"] = corrects
+    return submissions.parse_delivery(path, record, _review(*statuses) if statuses else None)
+
+
+def test_a_delivery_names_the_one_it_corrects():
+    assert _delivery(_at("11-00"), corrects=_at("10-00")).corrects == _at("10-00")
+    assert _delivery(_at("10-00")).corrects is None
+    with pytest.raises(submissions.SubmissionError, match="corrects"):
+        _delivery(_at("11-00"), corrects="_organisations/unosat.json")
+
+
+def test_an_accepted_correction_takes_the_place_of_the_delivery_it_corrects():
+    first = _delivery(_at("10-00"), "accepted")
+    fix = _delivery(_at("11-00"), "accepted", corrects=first.path)
+    assert submissions.corrected([first, fix]) == {first.path: fix.path}
+    assert [d.path for d in submissions.accepted_for_event([first, fix], EVENT)] == [fix.path]
+
+
+def test_until_its_correction_is_accepted_the_earlier_delivery_still_counts():
+    first = _delivery(_at("10-00"), "accepted")
+    for statuses in ((), ("returned",)):
+        fix = _delivery(_at("11-00"), *statuses, corrects=first.path)
+        assert submissions.corrected([first, fix]) == {}
+        accepted = submissions.accepted_for_event([first, fix], EVENT)
+        assert [d.path for d in accepted] == [first.path]
+
+
+def test_the_newest_accepted_correction_in_a_chain_counts():
+    # the first correction was returned, and corrected in turn: the second one counts, for both
+    first = _delivery(_at("10-00"), "accepted")
+    returned = _delivery(_at("11-00"), "returned", corrects=first.path)
+    fix = _delivery(_at("12-00"), "accepted", corrects=returned.path)
+    chain = [first, returned, fix]
+    assert submissions.corrected(chain) == {first.path: fix.path, returned.path: fix.path}
+    assert [d.path for d in submissions.accepted_for_event(chain, EVENT)] == [fix.path]
+
+
+def test_of_two_corrections_of_one_delivery_only_the_newer_accepted_one_counts():
+    # two corrections of the same delivery (two open pages, say): never both
+    first = _delivery(_at("10-00"), "accepted")
+    one, two = (_delivery(_at(t), "accepted", corrects=first.path) for t in ("11-00", "12-00"))
+    assert submissions.corrected([first, one, two]) == {first.path: two.path, one.path: two.path}
+    assert [d.path for d in submissions.accepted_for_event([first, one, two], EVENT)] == [two.path]
+
+
+def test_a_newer_correction_waiting_for_review_is_not_left_out():
+    first = _delivery(_at("10-00"), "accepted")
+    fix = _delivery(_at("11-00"), "accepted", corrects=first.path)
+    waiting = _delivery(_at("12-00"), corrects=fix.path)
+    assert submissions.corrected([first, fix, waiting]) == {first.path: fix.path}
+
+
+def test_a_correction_to_another_event_takes_the_delivery_out_of_its_event():
+    other = "20260624-ve-earthquake"
+    first = _delivery(_at("10-00"), "accepted")
+    moved = _delivery(_at("11-00", event=other), "accepted", corrects=first.path, event=other)
+    assert submissions.accepted_for_event([first, moved], EVENT) == []
+    assert [d.path for d in submissions.accepted_for_event([first, moved], other)] == [moved.path]
+
+
+def test_a_correction_must_name_an_earlier_delivery_of_its_own_organisation_in_the_registry():
+    first = _delivery(_at("10-00"), "accepted")
+    theirs = _delivery(_at("09-00", slug="disha"), "accepted", slug="disha")
+    cases = {
+        "not in the registry": _delivery(_at("11-00"), corrects=_at("08-00")),
+        "another organisation": _delivery(_at("11-00"), corrects=theirs.path),
+        "not earlier": _delivery(_at("09-30"), corrects=first.path),
+    }
+    for why, broken in cases.items():
+        with pytest.raises(submissions.SubmissionError, match=why):
+            submissions.corrected([first, theirs, broken])

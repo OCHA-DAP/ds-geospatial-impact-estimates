@@ -8,6 +8,7 @@ import pytest
 
 from gie.delivery import job
 from gie.delivery.registry import FolderRegistry
+from gie.submissions import SubmissionError
 
 EVENT = "20260624-ve-earthquake-rehearsal"
 LINK = "https://data.humdata.org/dataset/sample-damage-assessment/resource/11111111-2222-3333-4444-555555555555"
@@ -280,3 +281,43 @@ def test_a_reading_of_another_version_is_our_error_never_the_providers():
     got = job.check_one(item, read=lambda link: old, build=job.specification.build)
     assert got["outcome"] == "error"
     assert "version" in got["reason"]
+
+
+# ---- corrections (ADR-0055): a delivery whose correction was accepted is out of the job's work
+
+CORRECTION = f"2026-12-10/sample_institute_{EVENT}_2026-12-10T11-30-00-000Z.json"
+
+
+def _correction_of(registry, delivery, *statuses):
+    record = short_form("sample_institute")
+    record["form"]["corrects"] = delivery
+    registry.put(CORRECTION, record)
+    if statuses:
+        decisions = [{"status": s, "by": "reviewer@example.org", "at": NOW} for s in statuses]
+        registry.put(f"_reviews/{CORRECTION}", {"delivery": CORRECTION, "decisions": decisions})
+
+
+def test_plan_leaves_out_a_delivery_whose_correction_was_accepted(registry):
+    _correction_of(registry, FIRST, "accepted")
+    taken = job.plan(registry, run="run-1", now=NOW)
+    assert len(taken) == 2
+    run = registry.get("_runs/run-1.json")
+    assert sorted(run["taken"].values()) == sorted([SECOND, CORRECTION])
+    assert run["left_out"] == {FIRST: CORRECTION}  # why it was not taken, in the run's record
+    assert state_of(registry, FIRST) is None  # nothing is written on the delivery itself
+
+
+def test_until_its_correction_is_accepted_a_delivery_is_still_taken(registry):
+    for statuses in ((), ("returned",)):
+        _correction_of(registry, FIRST, *statuses)
+        job.plan(registry, run=f"run-{len(statuses)}", now=NOW)
+        assert state_of(registry, FIRST)["state"] == "checking"
+        assert "left_out" not in registry.get(f"_runs/run-{len(statuses)}.json")
+        # as if nothing had taken it, for the next round
+        registry.put(job.state_path(FIRST), {"delivery": FIRST, "states": []})
+
+
+def test_plan_stops_on_a_correction_of_another_organisations_delivery(registry):
+    _correction_of(registry, SECOND, "accepted")  # SECOND is example_lab's
+    with pytest.raises(SubmissionError, match="another organisation"):
+        job.plan(registry, run="run-1", now=NOW)
