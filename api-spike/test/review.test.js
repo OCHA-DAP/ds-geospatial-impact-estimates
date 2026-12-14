@@ -140,10 +140,12 @@ test("a provider sees the state of their own deliveries, never the reviewer's ad
 });
 
 test("the queue is newest first by when each delivery was received, whichever organisation sent it", async () => {
-  // Both on 3 December: DISHA's at 11:00, UNOSAT's at 10:00. Sorted by name, UNOSAT's comes first.
-  seed();
+  // On 3 December DISHA's at 11:00 and UNOSAT's at 10:00: sorted by name, UNOSAT's would come first.
+  // And one on 2 December, which comes last: sorted oldest first, it would come first.
+  const EARLIER = "2026-12-02/disha_20260810-co-earthquake_2026-12-02T12-00-00-000Z.json";
+  seed({ [EARLIER]: delivery("disha", "DISHA", OTHER_PROVIDER, "20260810-co-earthquake") });
   const q = await call(review, { as: REVIEWER });
-  assert.deepEqual(q.body.deliveries.map((d) => d.delivery), [OTHER, DELIVERY]);
+  assert.deepEqual(q.body.deliveries.map((d) => d.delivery), [OTHER, DELIVERY, EARLIER]);
 });
 
 test("the queue lists every organisation and can be narrowed to one event", async () => {

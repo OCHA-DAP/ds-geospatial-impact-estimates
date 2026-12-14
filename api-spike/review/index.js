@@ -15,8 +15,10 @@ async function queue(context, req) {
   const rows = [];
   // Newest first, by the moment each was received, which ends its record's name. Sorting whole
   // names would order a day by organisation, since a name starts with the day and the organisation.
-  const moment = (rel) => rel.slice(-29, -5);
-  const newestFirst = (a, b) => moment(b).localeCompare(moment(a)) || b.localeCompare(a);
+  // Ties (one moment, two names) go by the names' characters, as the pipeline orders them, whatever
+  // the server's language.
+  const moment = (rel) => rel.slice(-29, -5), byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const newestFirst = (a, b) => byText(moment(b), moment(a)) || byText(b, a);
   for (const rel of names.filter((n) => lib.DELIVERY_REL.test(n)).sort(newestFirst).slice(0, 200)) {
     const d = await lib.getJson(rel);
     if (!d) { rows.push({ delivery: rel, error: "record vanished between listing and read" }); continue; }

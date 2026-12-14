@@ -60,11 +60,15 @@ function correctionOffer(r, all) {
   return { by, stillCounts: accepted(r) && !chain.some(accepted) };
 }
 
-// When a delivery was received, from its record's name, which ends with that moment written with
-// "-" for ":" and "." (api-spike/submit). Null for a name that is not a delivery's.
+// When a delivery was received, from its record's name: `YYYY-MM-DD/<organisation>_<event>_<moment>.json`
+// (the shape of lib.DELIVERY_REL), where the moment is that time written with "-" for ":" and "."
+// (api-spike/submit). Null for any other name, and for a moment that is not a real time: never a
+// made-up date.
 function receivedAt(path) {
-  const m = /(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json$/.exec(String(path || ""));
-  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : null;
+  const m = /^\d{4}-\d{2}-\d{2}\/[a-z0-9][a-z0-9_-]{0,140}_(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json$/.exec(String(path || ""));
+  if (!m) return null;
+  const iso = `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`, t = new Date(iso);
+  return !Number.isNaN(t.getTime()) && t.toISOString() === iso ? iso : null;
 }
 
 // The Node tests load this file too (api-spike/test/delivery-words.test.js, correction-offer.test.js,
