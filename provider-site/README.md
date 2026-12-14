@@ -20,6 +20,12 @@ its members lets them in, or declines, on the organisation page (ADR-0053).
 - **Letting in** is `POST /api/members`, by a signed-in member and for their own organisation
   only. It adds the address to `_organisations/<organisation>.json` with who let them in and
   when, writes the index entry, and emails the sign-in link to that one address.
+- **Removing a member** (ADR-0056) is `POST /api/members` with `decision: "remove"`. Any member
+  removes any member of their own organisation, themselves included (that is how someone
+  leaves), but not the last one; a reviewer removes anyone, the last member too, by naming the
+  organisation, from the review page's Members table (`GET /api/members?all=1`). The entry
+  moves from `members` to `removed` with who removed them and when. Access ends at once, the
+  address is freed in the index, and nobody is emailed. A removed person can ask to join again.
 - **Nothing tells the members that someone asked.** They see the request when they open their
   organisation page, which says at its top how many are waiting.
 - A list of requests that is not shaped like one is an error on the page, never "nobody is
