@@ -1,11 +1,14 @@
 const lib = require("../shared/lib");
-// Who is waiting to join the signed-in member's organisation, and what is decided about each.
-//   GET  /api/members   { waiting: [{ email, name, asked_at }] }
-//   POST /api/members   { email, decision: "let_in" | "decline" }
-// Only a member decides, and only for their own organisation: it comes from the registry record
-// behind the signed-in address, never from the request. Letting someone in is the one place where
-// an address becomes a member of an organisation that exists already (api-spike/join only asks).
-const DECISIONS = ["let_in", "decline"];
+// Who is waiting to join the signed-in member's organisation, and what is decided about each; and
+// removing a member (ADR-0056).
+//   GET  /api/members          { waiting: [{ email, name, asked_at }] }
+//   GET  /api/members?all=1    a reviewer: every organisation with its members
+//   POST /api/members          { email, decision: "let_in" | "decline" | "remove" }
+//                              a reviewer removes in any organisation with { organisation: <key> }
+// A member decides only for their own organisation: it comes from the registry record behind the
+// signed-in address, never from the request. Letting someone in is the one place where an address
+// becomes a member of an organisation that exists already (api-spike/join only asks).
+const DECISIONS = ["let_in", "decline", "remove"];
 const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
 const shown = (rec) => lib.membersOf(rec).map((m) => ({ email: m.email, name: m.name, added_at: m.added_at }));
 // The requests still to decide. Someone who is a member by now is not waiting.
@@ -90,9 +93,78 @@ async function decide(context, req, s, mine) {
       : `${entry.email} is now a member of ${org}, but the sign-in link could not be sent (${why}). They can ask for one on the sign-in page.` });
 }
 
+// Removing a member (ADR-0056). A member removes any member of their own organisation, themselves
+// included, but not the last one: nobody would be left to let people in. A reviewer removes anyone,
+// the last member too, naming the organisation. The member's entry moves to `removed`, with who
+// removed them and when, and keeps who added them. Nobody is mailed.
+async function remove(context, s, b) {
+  const email = String(b.email || "").trim().toLowerCase(), named = b.organisation;
+  const mine = await lib.registryFor(s.email);
+  const own = named === undefined || named === null || named === "" || (mine !== null && named === mine.organisation.slug);
+  let slug;
+  if (own) {
+    if (!mine) return lib.json(context, 403, { ok: false, message: "Your address is not a member of a registered organisation. Nobody was removed." });
+    slug = mine.organisation.slug;
+  } else {
+    if (!(await lib.isReviewer(s.email))) return lib.json(context, 403, { ok: false, message: "A member removes members of their own organisation. Only a reviewer removes them in another. Nobody was removed." });
+    if (typeof named !== "string" || !lib.SLUG.test(named)) return lib.json(context, 400, { ok: false, message: "organisation must be an organisation's key. Nobody was removed." });
+    slug = named;
+  }
+  // The organisation's record with its version: the write below replaces only what is read here.
+  const current = await lib.getJsonWithEtag(lib.orgRel(slug));
+  if (!current || !current.value.organisation) return lib.json(context, 404, { ok: false, message: "No such organisation. Nobody was removed." });
+  const rec = current.value, org = rec.organisation.name;
+  if (own && !lib.memberOf(rec, s.email)) return lib.json(context, 403, { ok: false, message: "Your address is not a member of this organisation any more. Nobody was removed." });
+  const entry = lib.memberEntry(rec, email);
+  if (!entry) return lib.json(context, 404, { ok: false, message: `${email || "That address"} is not a member of ${org}. Nobody was removed.` });
+  const left = lib.membersOf(rec).filter((m) => !same(m.email, email));
+  if (!left.length && !(await lib.isReviewer(s.email))) {
+    return lib.json(context, 409, { ok: false, message: `${entry.email} is the last member of ${org}, and a member cannot remove the last member: nobody would be left to let people in. The review team can. Nobody was removed.` });
+  }
+  const now = new Date().toISOString();
+  rec.members = left;
+  rec.removed = [...(Array.isArray(rec.removed) ? rec.removed : []), { ...entry, removed_at: now, removed_by: s.email }];
+  rec.updated_at = now;
+  if (!(await lib.putJsonIf(lib.orgRel(slug), rec, current.etag))) {
+    return lib.json(context, 409, { ok: false, message: "The organisation's record changed at the same moment. Reload the page and try again. Nobody was removed." });
+  }
+  // Their access has ended: every route finds a person's organisation through its list of members.
+  // Freeing the address in the index is tidying up. Every reader of the index checks that list too,
+  // so an entry left pointing here grants and blocks nothing; a failure is logged, not shown.
+  try {
+    const index = await lib.getJsonWithEtag(lib.contactRel(entry.email));
+    if (index && index.value.slug === slug) {
+      await lib.putJsonIf(lib.contactRel(entry.email), { email: entry.email, slug: "", updated_at: now, removed_from: slug }, index.etag);
+    }
+  } catch (e) { context.log.error(e); }
+  const self = same(entry.email, s.email);
+  context.log(`a member of ${slug} was removed`);
+  return lib.json(context, 200, { ok: true, left: self, members: shown(rec),
+    message: self ? `You left ${org}.` : `${entry.email} is no longer a member of ${org}.` });
+}
+
+// A reviewer's list: every organisation with its members, for the review page.
+async function everyOrganisation(context, s) {
+  if (!(await lib.isReviewer(s.email))) return lib.json(context, 403, { ok: false, message: "This address is not a reviewer. Only a reviewer sees every organisation's members." });
+  const prefix = `${lib.BLOB_REL.replace(/^projects\//, "")}/`;
+  const names = (await lib.listBlobs()).map((blob) => blob.name.replace(prefix, ""));
+  const organisations = [];
+  for (const n of names.filter((x) => x.startsWith(`${lib.ORG_PREFIX}/`) && x.endsWith(".json"))) {
+    const rec = await lib.getJson(n);
+    if (!rec || !rec.organisation) throw new Error(`${n} is not an organisation record`);
+    organisations.push({ slug: rec.organisation.slug, name: rec.organisation.name, members: shown(rec) });
+  }
+  organisations.sort((a, b) => a.slug.localeCompare(b.slug));
+  return lib.json(context, 200, { ok: true, organisations });
+}
+
 module.exports = lib.guarded(async function (context, req) {
   const s = lib.sessionFrom(req);
   if (!s) return lib.json(context, 401, { ok: false, message: "Sign in first." });
+  const get = String(req.method).toUpperCase() === "GET";
+  if (get && req.query && req.query.all) return everyOrganisation(context, s);
+  const body = (req.body && typeof req.body === "object" && !Array.isArray(req.body)) ? req.body : null;
+  if (!get && body && body.decision === "remove") return remove(context, s, body); // a reviewer may name another organisation
   const mine = await lib.registryFor(s.email);
   if (!mine) return lib.json(context, 403, { ok: false, message: "Your address is not a member of a registered organisation." });
   if (String(req.method).toUpperCase() === "GET") {
