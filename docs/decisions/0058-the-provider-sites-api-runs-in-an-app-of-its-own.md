@@ -1,7 +1,7 @@
 ---
-status: "accepted"
+status: "proposed"
 date: 2026-12-14
-deciders: Zack Arno (2026-12-14; the app left to Claude, the language as decided in ADR-0044)
+deciders: Zack Arno
 ---
 
 # The provider site's API runs in an app of its own, linked to the site and VNet-integrated
@@ -48,8 +48,10 @@ Which app should the API move to?
 
 ## Decision Outcome
 
-Chosen option 3 (2026-12-14): a Function App `chd-ds-cda-submission-api` in the shared plan,
-running the API in Python, linked as the provider site's backend.
+Proposed: option 3, a Function App `chd-ds-cda-submission-api` in the shared plan, running the
+API in Python, linked as the provider site's backend. Not decided: Zack Arno first heard of a
+separate app for the API on 2026-12-14, and whether the registry moves to Postgres now, and so
+needs any of this, is his to decide.
 
 The language is ADR-0044's. The Node routes are rewritten in Python first, with their tests and
 the same URLs, and run as the site's built-in functions, which Static Web Apps also run in
@@ -64,9 +66,8 @@ same Python code runs as the site's built-in functions now and in the Function A
 no web framework in between. The request to OICT names an app that serves only the provider
 site, and the viewer's fallback can be retired or fixed on its own (issue 11).
 
-Option 4 was this record's first proposal on 2026-12-14, to move sooner, and was marked
-accepted when Zack Arno left the choice to Claude. He pointed out the same day that ADR-0044's
-Python decision stands; it is rejected below.
+Option 4 was this record's first proposal on 2026-12-14, to move sooner. Zack Arno pointed out
+the same day that ADR-0044's Python decision stands, so it is rejected below.
 
 Checked in Microsoft's documentation on 2026-12-14 (sources below):
 
