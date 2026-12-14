@@ -18,10 +18,10 @@ const { contractFrom, Refused } = require("../shared/answers");
 // What is told about a record. A reviewer is told who saved it. A member is told who when the
 // saver acted as a member of their organisation, and otherwise only that it was the review team:
 // a provider is not told which reviewer. The record says which it was at the time; one made
-// before that was written down goes by today's member list.
+// before that was written down goes by who is, or was until removed, a member.
 function told(orgRec, rec, toReviewer) {
   const org = orgRec.organisation, by = rec ? rec.recorded_by : null;
-  const team = Boolean(by) && (rec.recorded_as ? rec.recorded_as === "review team" : !lib.memberOf(orgRec, by));
+  const team = Boolean(by) && (rec.recorded_as ? rec.recorded_as === "review team" : !lib.wasMember(orgRec, by));
   return { organisation: { slug: org.slug, name: org.name }, contract: rec ? rec.contract : null, version: contracts.versionOf(rec), recorded_at: rec ? rec.recorded_at : null,
     ...(toReviewer ? { recorded_by: by } : { recorded_by: by && !team ? by : null, by_review_team: team }) };
 }

@@ -35,8 +35,9 @@ module.exports = lib.guarded(async function (context, req) {
     }
   }
   const asked = await lib.joinRequests(slug);
-  // A request whose asker has been let in since is done with: it is neither counted nor kept.
-  const waiting = asked.value.waiting.filter((w) => !lib.memberOf(rec, w.email));
+  // A request that no longer counts (lib.stillWaiting: its asker was let in since, or removed
+  // after asking) is done with: it is neither counted nor kept.
+  const waiting = lib.stillWaiting(rec, asked.value.waiting);
   const next = "One of them lets you in on their organisation page, and your sign-in link is emailed to you then.";
   if (waiting.some((w) => w.email === email)) {
     return lib.json(context, 200, { ok: true, waiting: true, message: `Your request to join ${org} is already with its members. ${next}` });

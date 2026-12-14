@@ -120,6 +120,29 @@ async function registryFor(email) {
 function memberEntry(rec, email) {
   return membersOf(rec).find((m) => String(m.email).toLowerCase() === email.toLowerCase()) || null;
 }
+// Who has been removed from an organisation (ADR-0056): [{ email, removed_at, removed_by, ... }],
+// oldest first. None is a record with no `removed`. One that is not shaped like this throws: it
+// is never read as "nobody was removed", and never written over.
+function removedOf(rec) {
+  if (!rec || rec.removed === undefined) return [];
+  if (!Array.isArray(rec.removed) || rec.removed.some((r) => !r || typeof r.email !== "string" || typeof r.removed_at !== "string")) {
+    throw new Error(`the record of ${rec.organisation ? rec.organisation.slug : "an organisation"} is malformed: "removed" must be a list of { email, removed_at, removed_by }`);
+  }
+  return rec.removed;
+}
+// A member now, or one removed since.
+function wasMember(rec, email) {
+  return memberOf(rec, email) || removedOf(rec).some((r) => r.email.toLowerCase() === email.toLowerCase());
+}
+// The requests to join that still count. Someone who is a member by now is not waiting, and a
+// request made before its address was last removed from the organisation was answered by that
+// removal: they ask again (ADR-0056).
+function stillWaiting(rec, waiting) {
+  const removed = removedOf(rec);
+  const lastRemoved = (email) => removed.filter((r) => r.email.toLowerCase() === email.toLowerCase())
+    .reduce((at, r) => (r.removed_at > at ? r.removed_at : at), "");
+  return waiting.filter((w) => !memberOf(rec, w.email) && !(String(w.asked_at || "") < lastRemoved(w.email)));
+}
 const maskEmail = (e) => String(e).replace(/^(.)[^@]*(@.*)$/, "$1***$2");
 async function sendLink(email, link, intro, subject) {
   // Invariant: exactly one recipient, the address this request is about. Only the singular
@@ -308,7 +331,7 @@ function guarded(fn) {
   };
 }
 module.exports = { LINK_TTL_S, SESSION_TTL_S, BLOB_REL, ORG_PREFIX, CONTACT_PREFIX, ORG_TYPES, LICENCES, SLUG, secrets, mint, verify,
-  findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
+  findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, removedOf, wasMember, stillWaiting, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
   REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
   JOIN_PREFIX, MAX_WAITING, joinRel, joinRequests,
   STATE_PREFIX, stateRel, processingState,
