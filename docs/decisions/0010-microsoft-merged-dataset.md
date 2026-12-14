@@ -23,6 +23,13 @@ adopt it, and does it supersede the per-AOI data?
 * Simpler pipeline — drop the manual per-AOI supersession.
 * Preserve provenance and keep a path open for future data of unknown shape.
 
+## Considered Options
+
+* Keep the five per-AOI tiles, with the manual supersession between them.
+* Adopt Microsoft's merged, deduplicated dataset.
+
+(Listed on 2026-12-14 from the question above; the record had no list.)
+
 ## Decision Outcome
 
 1. **Bronze:** land the merged files **raw, as received** (`.gpkg` / `.geojson`)

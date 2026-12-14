@@ -6,7 +6,7 @@ deciders: Z. Arno (with L. Milano's review comments as input)
 
 # Freeze manuscript v3; derive a technical brief as a separate living document
 
-## Context and problem statement
+## Context and Problem Statement
 
 External review (L. Milano) repeatedly flagged the geography-null and weighted-fusion
 material as overweighting an already complicated paper for the audience we now want to
@@ -15,7 +15,7 @@ review threads (Hypothesis annotations) anchor to the published v3 text and URL.
 professional writer will later produce the public-facing summary from whatever we hand
 them. We needed to decide how to serve both audiences without doubling maintenance.
 
-## Considered options
+## Considered Options
 
 1. **One evolving paper**: keep editing v3 toward the lighter framing. Rejected: the
    null/fusion apparatus is load-bearing for the technical record (it is what makes
@@ -28,7 +28,7 @@ them. We needed to decide how to serve both audiences without doubling maintenan
    shorter *technical brief* — the backbone a writer will turn into the public summary —
    is built by subtraction at a new pages path.
 
-## Decision
+## Decision Outcome
 
 Option 3, with these rules:
 

@@ -1,10 +1,14 @@
 ---
-status: "proposed; who records the contract is superseded by ADR-0054"
+status: "accepted"
 date: 2026-12-10
 deciders: Zack Arno
 ---
 
 # A data contract is optional, one per organisation, and recorded by staff
+
+> **Superseded in part by [ADR-0054](0054-an-organisations-members-save-its-data-contract.md)
+> (2026-12-11):** an organisation's members save its data contract; staff no longer record it
+> for them. The rest of this record stands.
 
 ## Context and Problem Statement
 
