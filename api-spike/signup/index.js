@@ -78,7 +78,9 @@ module.exports = lib.guarded(async function (context, req) {
   const how = await lib.ensureSubscriber(contact, contact_name);
   // Members: on create, the registrant; on update, the list as it is, with this member's name refreshed.
   const members = existing ? lib.membersOf(existing).map((m) => (String(m.email).toLowerCase() === contact ? { ...m, name: contact_name } : m)) : [{ email: contact, name: contact_name, added_at: now, added_by: "registration" }];
+  // Who was removed, and by whom, is kept as it is (ADR-0056).
   const record = { organisation: org, contact: existing ? existing.contact : contact, contact_name: existing ? existing.contact_name : contact_name, members,
+    ...(existing && existing.removed !== undefined ? { removed: existing.removed } : {}),
     registered_at: existing ? existing.registered_at : now, updated_at: now };
   // The per-address index first. Alone it signs nobody in, so a failure after it leaves nothing
   // half done. The other order could leave an organisation whose first member has no index

@@ -105,3 +105,5 @@ Option 2.
 `provider-site/README.md`, "Joining an organisation". The routes are
 `api-spike/join/index.js`, `api-spike/members/index.js` and `api-spike/signup/index.js`. The
 tests are `api-spike/test/join.test.js` and `api-spike/test/signup.test.js`.
+
+Removing a member, which this record did not provide for: [ADR-0056](0056-any-member-can-remove-a-member.md).
