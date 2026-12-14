@@ -30,6 +30,16 @@ on:
     branches: [main]
     paths: ["provider-site/**", "api-spike/**", "events.yaml", ".github/workflows/cda-deploy.yml"]
 
+# One run at a time for a pull request, and for the trunk. Without this, a deploy that starts
+# seconds before a pull request is merged finishes after the merge has closed its preview, and
+# the preview comes back with nothing left to close it. Previews 194 and 206 stayed up that
+# way, serving their old code against the shared registry. The run in progress is never
+# cancelled. The close is the last run a pull request has, so it waits for that deploy and
+# then runs.
+concurrency:
+  group: cda-deploy-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
     if: github.event_name == 'push' || github.event.action != 'closed'
