@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "accepted"
 date: 2026-12-11
 deciders: Zack Arno
 ---
@@ -58,6 +58,18 @@ Option 3, with the rules below.
 * A delivery is out once a later delivery that corrects it has been accepted: out of the map,
   out of its line, and out of the job's further work. This is the same as a reviewer returning
   an accepted delivery in the [versions design](../superpowers/specs/2026-12-08-delivery-versions-design.md).
+* Corrections make a family: a delivery, every correction of it, every correction of those,
+  and so on. A family counts once. When it holds an accepted correction, the newest accepted
+  one takes the family's place, and every member submitted before it is out. A member
+  submitted after it, such as a correction waiting for its review, is not. So two corrections
+  of the same delivery (two open pages, say) never both count.
+* What counts follows the decisions as they stand. If an accepted correction is returned
+  later, what it replaced counts again, until a correction in the family is accepted. To take
+  a delivery out without a correction to replace it, a reviewer returns it.
+* A correction that names no usable delivery (one missing from the registry, of another
+  organisation, or not earlier) replaces nothing. The site cannot write one; a record edited
+  or deleted by hand can leave one. The job states it as an error on the correction, with the
+  reason, and goes on with the rest. The pipeline's listing stops on it rather than count it.
 * Until the correction is accepted, the earlier delivery stays as it was. An accepted delivery
   is not taken off the map because someone has started to correct it.
 * A correction takes the earlier delivery's place in the order of its line. It does not count
@@ -102,18 +114,21 @@ Why not the others:
   time.
 * Bad, because there are more records, and the pages have to fold a chain of corrections into
   one history.
-* Bad, because until the job and the pipeline's reader apply the rule, an accepted delivery
-  and its accepted correction would both count. Until then, a reviewer who accepts a correction
-  of an accepted delivery returns the earlier one in the same sitting.
+* Bad, because until step 2 the pages do not say that an accepted delivery was replaced: they
+  still show it as accepted. Since step 1, the pipeline counts only the correction.
 
 ### What is built, and the order of the rest
 
 Built: a correction is a new delivery that names the earlier one; the organisation page offers
-it on a delivery that came back; both pages say what a delivery corrects.
+it on a delivery that came back; both pages say what a delivery corrects. Step 1 (2026-12-14):
+`gie.submissions.superseded` holds the rule, and the job lists the deliveries it left out, with
+what replaced each, in its run's record (`_runs/<run>.json`, `left_out`, and the broken
+corrections under `broken`). `pipelines/submission_queue.py` counts replaced deliveries apart.
 
 To build, in this order:
 
 1. The pipeline's reader and the job leave out a delivery that an accepted delivery corrects.
+   (Built.)
 2. "Correct" on every delivery of the organisation page. It waits for step 1: without it, a
    correction of an accepted delivery would count twice.
 3. A reviewer's correction for an organisation, with its note.
