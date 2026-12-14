@@ -56,8 +56,10 @@ record holds only checked fields: `form.version` (2), `form.event`, `form.url`,
   The API cannot read that file once deployed, so it carries a copy,
   `api-spike/shared/events.json`. A test fails the deploy when the two differ.
 - **A correction** is a new delivery that names the one it corrects (`form.corrects`). The
-  earlier record is never rewritten. The organisation page links a returned delivery to the
-  form, which opens with its answers.
+  earlier record is never rewritten. The organisation page links every delivery to the form,
+  which opens with its answers; once a later delivery corrects one, the page says so instead,
+  and while an accepted delivery's correction waits for review, that it still counts. The
+  pipeline counts a correction once it is accepted (ADR-0055, `gie.submissions.superseded`).
 - **Earlier records**, made with the long form this one replaced, have no `form.version`. The
   organisation page and the review queue still list them.
 
