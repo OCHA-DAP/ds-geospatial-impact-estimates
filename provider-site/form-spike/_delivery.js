@@ -60,5 +60,13 @@ function correctionOffer(r, all) {
   return { by, stillCounts: accepted(r) && !chain.some(accepted) };
 }
 
-// The Node tests load this file too (api-spike/test/delivery-words.test.js, correction-offer.test.js).
-if (typeof module !== "undefined") module.exports = { answersWords, contractWords, processingWords, correctionOffer };
+// When a delivery was received, from its record's name, which ends with that moment written with
+// "-" for ":" and "." (api-spike/submit). Null for a name that is not a delivery's.
+function receivedAt(path) {
+  const m = /(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.json$/.exec(String(path || ""));
+  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z` : null;
+}
+
+// The Node tests load this file too (api-spike/test/delivery-words.test.js, correction-offer.test.js,
+// received-at.test.js).
+if (typeof module !== "undefined") module.exports = { answersWords, contractWords, processingWords, correctionOffer, receivedAt };

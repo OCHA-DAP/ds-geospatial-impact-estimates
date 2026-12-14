@@ -54,13 +54,16 @@ function reviewCell(r) {
   const hist = (r.decisions || []).map((d) => `<li>${esc(fmtDate(d.at))}: ${esc(d.status)} by ${esc(d.by)}${d.note ? `, "${esc(d.note)}"` : ""}</li>`).join("");
   return `${chip(r.review.status)}${hist ? `<ul class="history">${hist}</ul>` : ""}`;
 }
+// What a correction corrects, by when that delivery was received, as the organisation page says
+// it; the record's name is kept for the pointer. A name that is not a delivery's is shown as it is.
+const correctsWhat = (path) => { const at = receivedAt(path); return at ? `the delivery of ${esc(fmtDate(at))}` : `${esc(path)}, which is not the name of a delivery`; };
 // What a delivery is: for the short form, the file and the answers in words; for a record made
 // with the long form the short one replaced, what that form recorded.
 function deliveryCell(r) {
   if (r.form_version === 2) {
     const w = processingWords(r.processing); // where the delivery job has got to; a reviewer is also shown the reason of an error of ours
     return `${linkCell(r.url, "file on HDX")}${r.extent_url ? ` · ${linkCell(r.extent_url, "area file")}` : ""}<br><span class="muted">${esc(answersWords(r.answers))}</span>`
-      + (r.corrects ? `<br><span class="muted">corrects ${esc(r.corrects)}</span>` : "")
+      + (r.corrects ? `<br><span class="muted" title="${esc(r.corrects)}">corrects ${correctsWhat(r.corrects)}</span>` : "")
       + `<br><span class="chip chip-${w.kind}">${esc(w.chip)}</span>${w.note ? ` <span class="muted">${esc(w.note)}</span>` : ""}`;
   }
   if (r.form_version === 1) {
