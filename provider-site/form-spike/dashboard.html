@@ -13,8 +13,12 @@
 .cta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 1.4rem; } .cta .btn { margin:0; font-size:15px; padding:10px 18px; }
 table.subs th { white-space:nowrap; } table.subs td { font-size:13px; }
 table.subs a { color:var(--hdx-primary-6); }
-/* what was agreed before a crisis */
+/* the data contract: a failure to load it, the contract with its Edit button, and the ways to get one */
 .agreed { border-left:3px solid var(--hdx-primary-5); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:0 0 1.4rem; font-size:var(--hdx-fs-s); max-width:none; }
+.contract { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin:0 0 1.4rem; font-size:var(--hdx-fs-s); max-width:none; }
+.contract .btn, .routes .btn { margin:0; flex:none; }
+.routes { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:.6rem 0 .4rem; font-size:var(--hdx-fs-s); }
+#contract p { font-size:var(--hdx-fs-s); max-width:none; margin:0 0 .4rem; } #contract p.or { margin:0 0 1.4rem; }
 .empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:18px; color:var(--hdx-neutral-7); font-size:14px; margin:0 0 1rem; }
 .members li { margin:0 0 4px; font-size:13.5px; overflow-wrap:anywhere; }
 /* people who asked to join, waiting for a member to decide */
@@ -28,7 +32,7 @@ table.subs a { color:var(--hdx-primary-6); }
 </head><body><div class="wrap">
 <header class="hero"><img class="logo" src="/form-spike/ocha_logo.svg" alt="OCHA" width="117" height="28"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept</p>
 <h1 id="title">Your organisation</h1>
-<p id="lead">Everything your organisation has submitted, the people who can submit for it, and the button for the next delivery.</p></header>
+<p id="lead">Your organisation's data contract, everything it has submitted, the people who can submit for it, and the button for the next delivery.</p></header>
 <main>
 <p class="topnav"><a href="https://ashy-sea-03134990f.7.azurestaticapps.net/">← Damage Exposure Viewer</a></p>
 <div id="session" class="auth">checking for a session …</div>
@@ -37,7 +41,8 @@ table.subs a { color:var(--hdx-primary-6); }
 <div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" href="/form-spike/signup.html">Edit organisation</a></div></div>
 <div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span><span id="waitnote"></span></div>
 
-<div id="contract"></div>
+<h2>Data contract</h2>
+<div id="contract">loading …</div>
 
 <h2>Submissions</h2>
 <div id="subs">loading …</div>
@@ -130,14 +135,26 @@ function stateCell(r, all) {
   // A reviewer has decided: that comes first. What the job found stays under it, once it has found something.
   return reviewCell(v) + (v.status === "returned" ? `<br>${correct}` : "") + (w && r.processing ? `<br>${job}` : "");
 }
-// What was agreed with the organisation before a crisis, if anything was. A contract is optional:
-// having none is said plainly, and a failure to load it is said as a failure.
+// The organisation's data contract: its answers to questions 2 to 4, kept so that a delivery
+// starts from them. It is optional and any member can set it. Having none is said plainly, with
+// the ways to start; a failure to load it is said as a failure.
 function renderContract(d) {
   if (!d.ok) { $("contract").innerHTML = `<div class="agreed"><span class="chip chip-warn">could not load your data contract</span> ${esc(d.message || `HTTP ${d.status}`)}</div>`; return; }
-  if (!d.contract) { $("contract").innerHTML = '<div class="agreed"><b>No data contract.</b> You answer the four questions with each delivery. A contract, agreed with us before a crisis, would fill in questions 2 to 4 for you.</div>'; return; }
+  const page = "/form-spike/submit.html?contract";
+  const when = d.recorded_at ? new Date(d.recorded_at).toLocaleDateString(undefined, { dateStyle: "long" }) : "";
+  const who = d.recorded_by ? ` by ${d.recorded_by}` : d.by_review_team ? " by the review team" : "";
+  if (!d.contract) {
+    // never set, or removed: the record of a removal says who removed it and when
+    const none = when ? `<b>None.</b> It was removed on ${esc(when)}${esc(who)}.` : "<b>None yet.</b>";
+    $("contract").innerHTML = `<p>${none} It is optional: your answers to questions 2 to 4 of the form, kept so that your deliveries start from them.</p>
+      <div class="routes"><a class="btn btn-2" href="${page}">Set up a data contract</a><span>Before a crisis: answer the three questions once, on a page of their own.</span></div>
+      <p class="or">Or go straight to "Submit a delivery" above, and answer them with the delivery.</p>`;
+    return;
+  }
   let words;
   try { words = contractWords(d.contract); } catch (e) { $("contract").innerHTML = `<div class="agreed"><span class="chip chip-warn">unreadable data contract</span> ${esc(e.message)}</div>`; return; }
-  $("contract").innerHTML = `<div class="agreed"><b>Your data contract.</b> ${esc(words)} Recorded with us on ${esc(new Date(d.recorded_at).toLocaleDateString(undefined, { dateStyle: "long" }))}. Your deliveries start from these answers, and you can change them for any one delivery.</div>`;
+  $("contract").innerHTML = `<div class="contract"><div>${esc(words)}<br><span class="muted">Saved ${esc(when)}${esc(who)}. Your deliveries start from these answers, and any of them can be changed for one delivery.</span></div>
+    <a class="btn btn-2" href="${page}">Edit</a></div>`;
 }
 function renderSubs(d) {
   if (!d.ok) { $("subs").innerHTML = `<div class="empty"><span class="chip chip-warn">could not load submissions</span> ${esc(d.message)}</div>`; return; }

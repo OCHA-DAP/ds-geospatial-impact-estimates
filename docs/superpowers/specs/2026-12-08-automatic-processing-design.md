@@ -50,6 +50,7 @@ These are the product owner's decisions, with their dates. The design takes them
 | Licences are not checked for now: every delivery is treated as open. A gate is built later if one is needed. | 2026-12-08 |
 | The provider answers four questions with the link, in one sitting. The job checks the answers against the file, and a wrong one comes back to be corrected. The link-then-confirm route is parked, not dropped (ADR-0051). | 2026-12-10 |
 | An organisation can have a data contract: three of the four answers, agreed before a crisis and recorded by staff. It fills in the form. It is optional, and an area's link is still given with each delivery (ADR-0052). | 2026-12-10 |
+| The organisation's members save its data contract, on their organisation page, and a reviewer can save it for them. This replaces "recorded by staff" in the row above (ADR-0054). | 2026-12-11 |
 | One email per outcome: ready to preview, or needs a correction. | 2026-12-10 |
 | The provider pages go on the site before the job exists. Until the job runs, a delivery says "received" and a reviewer decides. | 2026-12-10 |
 
@@ -149,8 +150,9 @@ The job finds that when it reads the file. The delivery then says why, an email 
 "Correct your answers" opens the same form with what was typed. The correction is a new
 delivery that names the one it corrects. No record is rewritten.
 
-**A data contract** (ADR-0052) spares a partner we met before a crisis from typing questions
-2 to 4 each time. Staff record what was agreed, once per organisation. That organisation's
+**A data contract** (ADR-0052, ADR-0054) spares a partner we met before a crisis from typing
+questions 2 to 4 each time. Its members save it, once per organisation, on their organisation
+page, and a reviewer can save it for them. That organisation's
 form then arrives with those three answers filled in and a note saying so. The partner can
 change any of them for one delivery, and the answers are checked like any others. When an
 area was agreed, its link is still given with each delivery, because each delivery has its
@@ -165,7 +167,7 @@ Every path below is under the registry folder on development storage,
 
 | # | Who | Does what | How long | What is written |
 |---|---|---|---|---|
-| 0 | Staff, with the partner. Optional, before a crisis | Record the data contract | Minutes | `_contracts/<organisation>.json` |
+| 0 | A member of the organisation, or a reviewer for them. Optional, before a crisis | Saves the data contract | Minutes | `_contracts/<organisation>.json` |
 | 1 | The provider, on the site | Pastes the link, answers the four questions, submits | A minute or two | `<delivery>.json`: the link, the answers, what was typed. Never rewritten |
 | 2 | The job's Plan part, holding the folder's key | Finds the deliveries nothing has taken yet and marks each as taken | Seconds, once the next run starts | `_states/<delivery>.json`: "checking your answers" |
 | 3 | The job's Read part, holding no key | Downloads the file from HDX, reads it, checks the answers against the reading, builds the specification, marks each row damaged, not damaged or not assessed | Seconds to a few minutes | Nothing in storage. It hands the reading, the specification and the marked rows to the next part as files |
@@ -647,6 +649,8 @@ modules and commands.
   answers; the link-then-confirm route is parked.
 - ADR-0052, proposed, on pull request 215: a data contract is optional, one per
   organisation, and recorded by staff.
+- ADR-0054, proposed: the organisation's members save its data contract. It supersedes
+  "recorded by staff" in ADR-0052.
 - To write when this design is approved: the specification and the generic step replace
   one adapter per source for new events (supersedes that part of ADR-0001), and gold is
   kept per delivery and joined per event (the split ADR-0014 proposed).

@@ -1,5 +1,5 @@
 ---
-status: "proposed"
+status: "proposed; who records the contract is superseded by ADR-0054"
 date: 2026-12-10
 deciders: Zack Arno
 ---
@@ -38,7 +38,9 @@ Option 3.
   every delivery, so the link is not in the contract and is asked each time.
 * Staff record it, after agreeing it with the partner. "Staff" is the reviewers' list, the
   only staff role the site has. The partner sees the contract on their organisation page and
-  cannot change it.
+  cannot change it. **Superseded on 2026-12-11 by
+  [ADR-0054](0054-an-organisations-members-save-its-data-contract.md): the organisation's
+  members save it.**
 * It fills in the form and nothing more. The partner can change any answer for one delivery,
   the delivery's record holds the answers it was submitted with, and those answers are checked
   like any others. A delivery that came back opens with its own answers, not the contract's.
@@ -59,7 +61,7 @@ Option 3.
   against the file catches that per delivery, once the job runs; nothing warns before.
 * Removing a contract writes a record that says there is none. The registry folder's key
   cannot delete, and the record keeps who removed it and when.
-* Only the latest contract is kept. Earlier versions are not.
+* Only the latest contract is kept. Earlier versions are not. (ADR-0054 keeps them.)
 
 ## More Information
 

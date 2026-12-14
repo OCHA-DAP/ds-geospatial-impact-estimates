@@ -19,7 +19,7 @@ label.pick input { flex:none; }
 .inline select { width:auto; margin:0; } .inline input { width:8rem; margin:0; }
 .help.why { margin:calc(-1 * var(--hdx-space-1)) 0 var(--hdx-space-2); }
 #q3.off { opacity:.5; }
-/* what was agreed before a crisis, above the answers it filled in */
+/* the data contract, above the answers it filled in */
 .agreed { border-left:3px solid var(--hdx-primary-5); background:var(--hdx-neutral-05); padding:var(--hdx-space-3) var(--hdx-space-4); margin:var(--hdx-space-4) 0 0; font-size:var(--hdx-fs-s); }
 .btn[hidden] { display:none; } /* the site's .btn sets a display, which would show a hidden button */
 .msg { margin:var(--hdx-space-1) 0 0; font-size:var(--hdx-fs-xs); }
@@ -247,7 +247,7 @@ async function startCorrection(from) {
   note(returned || refused ? "bad" : "", `${why}. Correct what is wrong and submit again: the new delivery is saved as its correction.`);
 }
 
-// ---- the data contract: what was agreed with an organisation, before a crisis, about questions 2 to 4
+// ---- the data contract: an organisation's answers to questions 2 to 4, kept so that its deliveries start from them
 const CONTRACT_BOXES = ["column", "damaged", "not_damaged", "not_assessed", "when", "threshold"];
 
 // A new delivery starts from the contract. Its answers are checked like any others and can be
@@ -256,25 +256,34 @@ async function startFromContract() {
   let got;
   try { got = await api("/api/contract"); }
   catch (e) { return $("agreed").replaceChildren(h("p", { class: "msg bad" }, `Your data contract could not be loaded (${e.message}). Answer questions 2 to 4 by hand, or reload the page.`)); }
-  if (!got.contract) return; // none was agreed: the questions are answered by hand
+  if (!got.contract) return; // there is none: the questions are answered by hand
   fill(got.contract.typed, CONTRACT_BOXES);
   $("agreed").replaceChildren(h("div", { class: "agreed" }, h("b", null, "Filled in from your data contract. "),
-    `Questions 2 to 4 hold what was recorded with us on ${day(got.recorded_at)}. Check them against this file and change only what is different.`,
+    `Questions 2 to 4 hold your organisation's data contract, last saved on ${day(got.recorded_at)}. Check them against this file and change only what is different.`,
     got.contract.typed.analysed === "area" ? " The link to this delivery's area file is still yours to give." : ""));
 }
 
-// ?contract=<an organisation's key>: this page is where a reviewer records that organisation's
-// contract. It becomes questions 2 to 4 alone: nothing that belongs to one delivery is asked.
-const RECORDING = param("contract");
+// ?contract: this page is where an organisation's data contract is saved. It becomes questions 2
+// to 4 alone: nothing that belongs to one delivery is asked. A member saves their own
+// organisation's. ?contract=<another organisation's key> is a reviewer saving that one's.
+const RECORDING = new URLSearchParams(location.search).has("contract");
+let FOR = null; // the other organisation's key, when a reviewer saves it; null for one's own
+let SEEN = 0; // the version of the contract this page is showing, 0 for none. A save says it, so that it cannot go over a colleague's change unseen
+const theirs = () => (FOR ? { organisation: FOR } : {});
+const savedBy = (got) => (got.recorded_by ? ` by ${got.recorded_by}` : got.by_review_team ? " by the review team" : "");
 async function startRecording(s, box) {
+  const named = param("contract");
+  FOR = named && named !== s.org.slug ? named : null;
   document.title = "Data contract";
   $("title").textContent = "Data contract";
-  $("lead").textContent = "What was agreed with this organisation before a crisis: which column holds the damage, what its values mean, and how the analysed buildings are given. Its deliveries start from these answers.";
+  $("lead").textContent = `${FOR ? "This" : "Your"} organisation's answers to questions 2 to 4: which column holds the damage, what its values mean, and how the analysed buildings are given. ${FOR ? "Its" : "Your"} deliveries start from them, and any answer can still be changed for one delivery.`;
   let got;
-  try { got = await api(`/api/contract?organisation=${encodeURIComponent(RECORDING)}`); }
-  catch (e) { return box(e.status === 403 ? "not a reviewer" : "could not load the contract", "chip-warn", e.message); }
-  box("signed in", "chip-ok", h("b", null, s.email), ` · recording the data contract of ${got.organisation.name} · `, h("a", { href: "/form-spike/review.html" }, "back to the review queue"));
-  $("staff").replaceChildren(h("p", null, h("span", { class: "chip chip-info" }, "staff"), " Recorded by staff, with the partner. The partner sees it on their organisation page, and their form starts from it."));
+  try { got = await api(FOR ? `/api/contract?organisation=${encodeURIComponent(FOR)}` : "/api/contract"); }
+  catch (e) { return box(FOR && e.status === 403 ? "not a reviewer" : "could not load the contract", "chip-warn", e.message); }
+  box("signed in", "chip-ok", h("b", null, s.email), ` · the data contract of ${got.organisation.name} · `,
+    FOR ? h("a", { href: "/form-spike/review.html" }, "back to the review queue") : h("a", { href: "/form-spike/dashboard.html" }, "back to your organisation page"));
+  if (FOR) $("staff").replaceChildren(h("p", null, h("span", { class: "chip chip-info" }, "review team"), " You are changing this for the partner. They see it on their organisation page as saved by the review team, and can change it themselves."));
+  SEEN = got.version;
   for (const id of ["perdelivery", "areabox"]) $(id).hidden = true;
   $("areawords").textContent = "Every building inside an area. Each delivery gives the link to its area file.";
   $("go").textContent = "Save the data contract";
@@ -282,22 +291,28 @@ async function startRecording(s, box) {
   if (!got.contract) return;
   fill(got.contract.typed, CONTRACT_BOXES);
   $("remove").hidden = false;
-  say("", `Recorded on ${day(got.recorded_at)} by ${got.recorded_by}.`);
+  say("", `Last saved on ${day(got.recorded_at)}${savedBy(got)}.`);
 }
 async function record() {
   const t = typed();
   $("go").disabled = true;
-  try { await api("/api/contract", { organisation: RECORDING, ...Object.fromEntries([...CONTRACT_BOXES, "kind", "analysed"].map((f) => [f, t[f]])) }); }
+  let done;
+  try { done = await api("/api/contract", { ...theirs(), seen: SEEN, ...Object.fromEntries([...CONTRACT_BOXES, "kind", "analysed"].map((f) => [f, t[f]])) }); }
   catch (e) { return say("bad", e.status === 400 ? e.message : `Not saved: ${e.message}`); }
   finally { $("go").disabled = false; }
+  SEEN = done.version;
   $("remove").hidden = false;
-  say("ok", "Saved. This organisation's deliveries now start from these answers.");
+  say("ok", `Saved. ${FOR ? "This" : "Your"} organisation's deliveries now start from these answers.`);
 }
 $("remove").addEventListener("click", async () => {
-  try { await api("/api/contract", { organisation: RECORDING, remove: true }); }
+  $("remove").disabled = true;
+  let done;
+  try { done = await api("/api/contract", { ...theirs(), seen: SEEN, remove: true }); }
   catch (e) { return say("bad", `Not removed: ${e.message}`); }
+  finally { $("remove").disabled = false; }
+  SEEN = done.version;
   $("remove").hidden = true;
-  say("ok", "Removed. This organisation answers the four questions with each delivery again.");
+  say("ok", `Removed. ${FOR ? "This" : "Your"} organisation answers the four questions with each delivery again.`);
 });
 
 async function start() {
