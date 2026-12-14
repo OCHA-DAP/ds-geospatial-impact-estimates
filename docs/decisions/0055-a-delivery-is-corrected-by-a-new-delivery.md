@@ -114,8 +114,10 @@ Why not the others:
   time.
 * Bad, because there are more records, and the pages have to fold a chain of corrections into
   one history.
-* Bad, because until step 2 the pages do not say that an accepted delivery was replaced: they
-  still show it as accepted. Since step 1, the pipeline counts only the correction.
+* Bad, because the review queue does not yet show which delivery of a chain counts: it lists
+  each with its own decision. The pipeline counts only the newest accepted correction (step 1),
+  and the organisation page says when a delivery was corrected (step 2). Step 4 shows it in one
+  place.
 
 ### What is built, and the order of the rest
 
@@ -124,13 +126,16 @@ it on a delivery that came back; both pages say what a delivery corrects. Step 1
 `gie.submissions.superseded` holds the rule, and the job lists the deliveries it left out, with
 what replaced each, in its run's record (`_runs/<run>.json`, `left_out`, and the broken
 corrections under `broken`). `pipelines/submission_queue.py` counts replaced deliveries apart.
+Step 2 (2026-12-14): the organisation page offers a correction on every delivery, says when a
+later delivery corrects one, and, while an accepted delivery's correction waits for review,
+that it still counts.
 
 To build, in this order:
 
 1. The pipeline's reader and the job leave out a delivery that an accepted delivery corrects.
    (Built.)
 2. "Correct" on every delivery of the organisation page. It waits for step 1: without it, a
-   correction of an accepted delivery would count twice.
+   correction of an accepted delivery would count twice. (Built.)
 3. A reviewer's correction for an organisation, with its note.
 4. A delivery's history shown in one place.
 
