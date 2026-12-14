@@ -40,5 +40,25 @@ function processingWords(p) {
   }
 }
 
-// The Node tests load this file too (api-spike/test/delivery-words.test.js).
-if (typeof module !== "undefined") module.exports = { answersWords, contractWords, processingWords };
+// What the organisation page offers for correcting a delivery (ADR-0055). Any delivery can be
+// corrected, whatever became of it, by a new delivery that names it: { from } is the delivery to
+// correct. Once a later delivery corrects it, the page says so instead of offering a second
+// correction: { by } is the newest such delivery. An accepted delivery still counts until a
+// correction in its chain is accepted (the pipeline's rule, gie.submissions.superseded):
+// stillCounts says so. `all` is the organisation's deliveries, as /api/submissions returns them.
+function correctionOffer(r, all) {
+  const fixes = all.filter((o) => o.corrects === r.saved_to);
+  if (!fixes.length) return { from: r.saved_to };
+  const accepted = (d) => Boolean(d.review) && d.review.status === "accepted";
+  const chain = [], next = [...fixes];
+  while (next.length) {
+    const d = next.pop();
+    chain.push(d);
+    next.push(...all.filter((o) => o.corrects === d.saved_to));
+  }
+  const by = fixes.reduce((a, b) => (b.received_at > a.received_at ? b : a));
+  return { by, stillCounts: accepted(r) && !chain.some(accepted) };
+}
+
+// The Node tests load this file too (api-spike/test/delivery-words.test.js, correction-offer.test.js).
+if (typeof module !== "undefined") module.exports = { answersWords, contractWords, processingWords, correctionOffer };
