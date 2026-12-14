@@ -69,7 +69,7 @@ flowchart LR
 
 Two medallion archives of flood-extent labels live in the `global` container of the **dev**
 account (`imb0chd0dev`), not under this repo's `projects/` tree: they are general corpora,
-not event-scoped project data (ADR-0029). Neither has been promoted to prod (ADR-0014).
+not event-scoped project data (ADR-0057). Neither has been promoted to prod (ADR-0014).
 
 | corpus | layers on blob | gold schema | code |
 |---|---|---|---|
@@ -90,8 +90,8 @@ not event-scoped project data (ADR-0029). Neither has been promoted to prod (ADR
   the `cems-flood-labels` entry from `token-issuer/function_app.py`, redeploy with
   `token-issuer/deploy-zip.sh`, and leave the blob catalog in place (its `versions.json` is a
   citable record).
-- **Decision records.** CEMS bronze/silver: ADR-0029 (`0029-cems-flood-archive-and-silver-schema`;
-  a second, unrelated 0029 exists). UNOSAT bronze ADR-0035, gold v2 ADR-0036, audit scope
+- **Decision records.** CEMS bronze/silver: ADR-0057 (`0057-cems-flood-archive-and-silver-schema`,
+  numbered 0029 until 2026-12-14). UNOSAT bronze ADR-0035, gold v2 ADR-0036, audit scope
   ADR-0037, geometry method ADR-0038, gold v3 rasterise ADR-0039 (proposed), combined platinum
   ADR-0040 (proposed). They were written as 0033–0038 on their branches and renumbered on merge
   because `v1` already had 0033/0034 (#127).

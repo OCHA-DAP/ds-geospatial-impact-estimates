@@ -3,7 +3,7 @@
 **Date:** 2026-09-18 (revised the same day after a full-corpus survey)
 **Status:** proposed (design discussion 2026-09-17 → 2026-09-18)
 **Driver:** the flood-fusion work in `ds-flood-gfm` needs flood and water
-extent labels outside Europe. The CEMS archive (ADR-0029) is 71 % European.
+extent labels outside Europe. The CEMS archive (ADR-0057) is 71 % European.
 UNOSAT's satellite-detected water extents catalogued on HDX are the
 humanitarian complement (South Sudan, Somalia, Madagascar, Sudan, Mozambique,
 Chad, Bangladesh, Pakistan, Viet Nam) and must be archived, harmonized, and
@@ -45,7 +45,7 @@ published in a gold shape the fusion label reader can consume alongside CEMS.
   extents per polygon. Gold carries water and flood geometries as separate
   columns; aggregate layers are excluded from snapshot labels and counted.
 - **Gold schema v2 shared with CEMS.** Adds `label_source`, per-kind
-  geometries and a sensor class to the ADR-0029 two-table shape; CEMS gold is
+  geometries and a sensor class to the ADR-0057 two-table shape; CEMS gold is
   rebuilt to v2 in a follow-up so one reader serves both corpora.
 - **Discovery via `hdx-python-api` (read-only).** Verified: no config file
   needed with `Configuration.create(hdx_read_only=True)`; resources expose
@@ -533,7 +533,7 @@ name list — become the test fixtures.
   snapshots → sha256-keyed bronze; SHP+GDB both archived, GDB read first.
 - `0036-flood-label-gold-v2-water-and-flood-geometries.md` — shared gold with
   `label_source`, `sensor_class` and separate water / flood / possible
-  geometries; supersedes the gold section of ADR-0029.
+  geometries; supersedes the gold section of ADR-0057.
 
 ## Open questions
 

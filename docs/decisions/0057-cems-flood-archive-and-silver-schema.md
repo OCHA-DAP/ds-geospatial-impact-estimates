@@ -4,12 +4,15 @@ date: 2026-09-01
 deciders: Zack Arno
 ---
 
+# CEMS flood archive: corpus-level bronze plus era-normalized silver with per-polygon acquisition metadata
+
 > **Superseded in part by [ADR-0036](0036-flood-label-gold-v2-water-and-flood-geometries.md):**
 > the gold label schema described here is replaced by gold v2 (per-kind
 > geometries, `label_source`, `sensor_class`). The silver decisions below
 > stand.
-
-# CEMS flood archive: corpus-level bronze plus era-normalized silver with per-polygon acquisition metadata
+>
+> **Numbered 0029 until 2026-12-14.** 0029 was used twice. The other one, on manuscript v3,
+> kept the number, because frozen documents cite it as ADR-0029.
 
 ## Context and Problem Statement
 

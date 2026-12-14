@@ -9,7 +9,7 @@ deciders: Zack Arno
 ## Context and Problem Statement
 
 Two flood-label corpora now exist on blob with different gold schemas: CEMS
-gold v1 (ADR-0029: one flood `geometry` plus a valid mask, no `label_source`,
+gold v1 (ADR-0057: one flood `geometry` plus a valid mask, no `label_source`,
 no `sensor_class`) and UNOSAT gold v2 (ADR-0036: `geom_water`, `geom_flood`,
 `geom_possible`, `geom_valid`, `sensor_class`). The CEMS v2 rebuild ADR-0036
 promised has not been written. The viewer is a way to catalogue events and
@@ -89,7 +89,7 @@ measured 140x slower than the same call over its exploded parts.
 
 Implementation: `src/gie/flood_labels/platinum.py`,
 `pipelines/flood_labels/platinum.py`, `pages/flood-labels/`, the
-`flood-labels` entry in `token-issuer/function_app.py`. Related: ADR-0029,
+`flood-labels` entry in `token-issuer/function_app.py`. Related: ADR-0057,
 ADR-0036, ADR-0039, ADR-0022 (token issuer), ADR-0011 (client-side serving).
 Revisit when CEMS gold is rebuilt (v2 or v3): the harmonisation layer should
 then shrink to nothing.

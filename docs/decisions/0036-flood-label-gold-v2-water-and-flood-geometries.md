@@ -8,7 +8,7 @@ deciders: Zack Arno
 
 ## Context and Problem Statement
 
-Gold v1 (built for the CEMS flood archive under ADR-0029) is two tables: a
+Gold v1 (built for the CEMS flood archive under ADR-0057) is two tables: a
 geometry-free `label_index.parquet` to filter and stratify on, and one
 GeoParquet payload per code carrying, per label set, a single dissolved flood
 `geometry` plus a `valid_geometry` mask. It says nothing about which corpus a
@@ -133,7 +133,7 @@ Three nullability rules carry most of the meaning:
 ## More Information
 
 Supersedes the gold shape recorded in
-[ADR-0029](0029-cems-flood-archive-and-silver-schema.md) (CEMS flood archive);
+[ADR-0057](0057-cems-flood-archive-and-silver-schema.md) (CEMS flood archive);
 the silver decisions there stand. The coverage-matching rule follows that
 archive's own precedent — CEMS gold selects a label set's coverage with
 `cov[cov.target_id.isin(tids)]` — rather than inventing a second rule. Implementation: `src/gie/unosat/gold.py` and
