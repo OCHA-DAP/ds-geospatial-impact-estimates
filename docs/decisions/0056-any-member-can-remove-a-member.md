@@ -42,7 +42,8 @@ Chosen option 1 (decided 2026-12-14), with these rules:
 * Access ends at once. Every route finds a person's organisation from the record's list of
   members on each request, so a session that has not expired no longer acts for it.
 * The removed person is not emailed.
-* They can ask to join again, and a member decides, as for anyone (ADR-0053).
+* They can ask to join again, and a member decides, as for anyone (ADR-0053). A request they
+  made before the removal no longer counts, so nobody is let back in on it: they ask again.
 * The organisation's record keeps them. Their entry moves from `members` to `removed`, with
   when and by whom they were removed, and keeps when and by whom they were added. The record
   also keeps who registered the organisation. Their address is freed, so it can register or
