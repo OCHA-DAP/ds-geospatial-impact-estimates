@@ -85,5 +85,5 @@ redoes only this stage on an existing catalog.
 ## Serving
 
 The page fetches a read-only SAS scoped to the platinum directory from the
-token issuer (`?app=flood-labels&tier=platinum`; see `token-issuer/`). For
+token issuer (`?app=flood-labels&tier=platinum`; see `OCHA-DAP/ds-token-issuer`). For
 local testing without the issuer, pass `?base=<container url>/flood_labels/platinum&sas=<sas>`.
