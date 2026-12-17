@@ -6,6 +6,12 @@ deciders: data science team (zackarno, with a colleague's SAS-minting guide)
 
 # Keyless SAS token issuer as a standalone shared Azure Function
 
+> **Amended by [ADR-0059](0059-token-issuer-code-moves-to-its-own-repository.md)
+> (2026-12-17).** The decision below stands. The code, its README and its deploy scripts no
+> longer live in `token-issuer/` here: they are in
+> [`OCHA-DAP/ds-token-issuer`](https://github.com/OCHA-DAP/ds-token-issuer), where this
+> record continues as that repository's ADR-0001.
+
 ## Context and Problem Statement
 
 The client-side serving model (ADR-0011) has browsers read PMTiles/Parquet directly from

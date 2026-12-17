@@ -87,9 +87,9 @@ not event-scoped project data (ADR-0057). Neither has been promoted to prod (ADR
   SAS on `global/flood_labels/platinum`. The earlier CEMS-only viewer `pages/cems-flood-labels/`
   (app `cems-flood-labels`, catalog `global/copernicus_ems/flood/platinum/`) is kept until the
   combined page is confirmed. To retire it: delete the page directory and its landing card, drop
-  the `cems-flood-labels` entry from `token-issuer/function_app.py`, redeploy with
-  `token-issuer/deploy-zip.sh`, and leave the blob catalog in place (its `versions.json` is a
-  citable record).
+  the `cems-flood-labels` entry from the token issuer's allow-list with a pull request to
+  `OCHA-DAP/ds-token-issuer` (the issuer left this repository on 2026-12-17, ADR-0059), deploy
+  it from there, and leave the blob catalog in place (its `versions.json` is a citable record).
 - **Decision records.** CEMS bronze/silver: ADR-0057 (`0057-cems-flood-archive-and-silver-schema`,
   numbered 0029 until 2026-12-14). UNOSAT bronze ADR-0035, gold v2 ADR-0036, audit scope
   ADR-0037, geometry method ADR-0038, gold v3 rasterise ADR-0039 (proposed), combined platinum

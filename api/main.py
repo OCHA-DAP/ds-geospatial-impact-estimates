@@ -120,7 +120,7 @@ _SAS_HOURS = 24
 _SAS_REFRESH_UNDER = timedelta(hours=6)
 _token_cache: dict = {}
 
-# The shared token issuer (see token-issuer/ on the swa-static-web-app branch). Its
+# The shared token issuer (code: https://github.com/OCHA-DAP/ds-token-issuer). Its
 # ?tier= maps to the same platinum dirs this app's GIE_TIER selects.
 _ISSUER_URL = os.getenv(
     "GIE_TOKEN_ISSUER_URL", "https://chd-ds-token-issuer.azurewebsites.net/api/token"
