@@ -28,7 +28,6 @@ export function renderLanding(events: EventInfo[], container: HTMLElement): void
   container.innerHTML = `
     ${import.meta.env.VITE_PROVIDERS_URL ? `<a class="landing-providers" href="${import.meta.env.VITE_PROVIDERS_URL}">For data providers: submit an analysis →</a>` : ""}
     <div class="landing-inner">
-      <img src="/ocha_logo.svg" alt="OCHA" width="117" height="28" />
       <h1>Damage Exposure Viewer</h1>
       <p class="sub">Multi-source satellite damage estimates, by emergency event</p>
       ${events.map(card).join("")}
@@ -63,7 +62,6 @@ export function renderBootError(message: string, container: HTMLElement): void {
 export function renderEmptyRegistry(container: HTMLElement): void {
   container.innerHTML = `
     <div class="landing-inner">
-      <img src="/ocha_logo.svg" alt="OCHA" width="117" height="28" />
       <h1>Damage Exposure Viewer</h1>
       <p class="sub">No events are registered yet.</p>
     </div>`;

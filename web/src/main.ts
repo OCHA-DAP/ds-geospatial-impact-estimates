@@ -1,4 +1,5 @@
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./hdx-tokens.css";
 import "./style.css";
 import maplibregl from "maplibre-gl";
 import { Protocol } from "pmtiles";
@@ -938,6 +939,10 @@ function initViewer(ev: EventInfo, events: EventInfo[]) {
     // set content first so we can measure the rendered size, then place it so it
     // never runs off-screen: flip to the left of the cursor near the right edge,
     // above near the bottom, and clamp as a final guard (wide comparison card).
+    // x, y are map-container pixels (MapLibre e.point); the tooltip is placed in the page, below the HDX bar.
+    const at = map.getContainer().getBoundingClientRect();
+    x += at.left;
+    y += at.top;
     tooltip.innerHTML = html;
     tooltip.style.display = "block";
     const pad = 14;
