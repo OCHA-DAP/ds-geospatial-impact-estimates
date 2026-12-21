@@ -1,12 +1,19 @@
 :root {
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  --panel-bg: rgba(255, 255, 255, 0.82);
-  --ink: #1c2430;
+  font-family: var(--hdx-font-body);
+  --panel-bg: var(--hdx-neutral-0);
+  --ink: var(--hdx-neutral-9);
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-#map { position: absolute; inset: 0; }
+#map { position: absolute; top: 4rem; right: 0; bottom: 0; left: 0; }
+
+/* HDX header bar on every route (ADR-0060): HDX navbar, --hdx-brand-7, 4rem, white logo. The
+   logo lines up with the panel on the map, and with the event list on the landing page. */
+.brandbar { position: absolute; top: 0; left: 0; right: 0; z-index: 20; height: 4rem; background: var(--hdx-brand-7); }
+.brandbar-inner { height: 100%; display: flex; align-items: center; padding: 0 16px; }
+html[data-route="landing"] .brandbar-inner { max-width: 620px; margin: 0 auto; padding: 0 24px; }
+.brandbar img { display: block; width: 4.5rem; height: 1.5rem; }
 /* hideViewer() (main.ts) toggles the hidden attribute on exactly these three ids
    to gate the landing/error routes vs. the event viewer. #methods-open (the FAB)
    sets its own "display: inline-flex", which would otherwise silently outrank
@@ -20,40 +27,39 @@ html, body { margin: 0; height: 100%; }
   z-index: 2;
   background: var(--panel-bg);
   color: var(--ink);
-  border-radius: 10px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(12px) saturate(120%);
-  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  /* c-content-card: white, hairline border, 2px corners */
+  border: 1px solid var(--hdx-neutral-1);
+  border-radius: var(--hdx-radius-sm);
+  box-shadow: var(--hdx-shadow-md);
 }
 
 #panel {
-  top: 16px;
+  top: calc(4rem + 16px);
   left: 16px;
   width: 312px;
   padding: 14px 16px;
   /* Stay within the viewport on short/mobile screens and scroll internally
      instead of running the tall column off the bottom edge. */
   max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
-  max-height: calc(100dvh - 32px);
+  max-height: calc(100vh - 4rem - 32px);
+  max-height: calc(100dvh - 4rem - 32px);
   overflow-y: auto;
 }
-.panel-logo { display: block; height: 28px; width: auto; margin: 0 0 10px; }
-#panel h1 { font-size: 16px; margin: 0 0 2px; }
-#panel .sub { font-size: 11px; color: #5d6b7a; margin: 0; }
-.divider { border-top: 1px solid #e3e8ee; margin: 12px 0; }
+#panel h1 { font-family: var(--hdx-font-display); font-weight: var(--hdx-fw-bold); color: var(--hdx-neutral-95); font-size: 16px; margin: 0 0 2px; }
+#panel .sub { font-size: 11px; color: var(--hdx-neutral-8); margin: 0; }
+.divider { border-top: 1px solid var(--hdx-neutral-2); margin: 12px 0; }
 .group { margin-bottom: 12px; }
 .group .label {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
-  color: #6b7a8a; margin-bottom: 6px;
+  color: var(--hdx-neutral-7); margin-bottom: 6px;
 }
 .src-toggle { float: right; text-transform: none; letter-spacing: 0; }
 .src-toggle button {
   background: none; border: 0; padding: 0 2px; cursor: pointer;
-  font: inherit; font-size: 11px; color: #2a6fb0;
+  font: inherit; font-size: 11px; color: var(--hdx-primary-5);
 }
 .src-toggle button:hover { text-decoration: underline; }
-.src-toggle span { color: #b8bfc8; }
+.src-toggle span { color: var(--hdx-neutral-4); }
 .group label { display: block; font-size: 13px; padding: 2px 0; cursor: pointer; }
 .swatch {
   display: inline-block; width: 10px; height: 10px; border-radius: 2px;
@@ -63,48 +69,49 @@ html, body { margin: 0; height: 100%; }
 #sources .swatch { margin-left: 6px; }
 #panel select {
   width: 100%; padding: 5px 8px; font-size: 13px; cursor: pointer;
-  border: 1px solid #cfd6de; border-radius: 6px; background: #fff; color: var(--ink);
+  border: 1px solid var(--hdx-neutral-2); border-radius: var(--hdx-radius-sm); background: var(--hdx-neutral-0); color: var(--ink);
 }
+#panel select:focus-visible { outline: 2px solid var(--hdx-primary-5); outline-offset: 2px; }
 #panel select:disabled {
-  cursor: not-allowed; background: #f1f3f6; color: #aeb6bf; border-color: #e0e5ea;
+  cursor: not-allowed; background: var(--hdx-neutral-05); color: var(--hdx-neutral-6); border-color: var(--hdx-neutral-1);
 }
 
 /* A control nested under its parent checkbox (greyed out when the parent is off). */
 .sub-control { margin: 4px 0 8px 22px; }
 .sub-control .sub-label {
-  font-size: 10.5px; color: #8b95a1; margin-bottom: 3px;
+  font-size: 10.5px; color: var(--hdx-neutral-7); margin-bottom: 3px;
 }
 /* Contextual note under a sub-control (e.g. a source with no native geometry). */
 .sub-control .sub-note {
-  font-size: 10.5px; color: #8b95a1; margin: 5px 0 0; line-height: 1.35;
+  font-size: 10.5px; color: var(--hdx-neutral-7); margin: 5px 0 0; line-height: 1.35;
 }
 
 /* Inline help affordance next to a section label. */
 .label .help {
   display: inline-flex; align-items: center; justify-content: center;
   width: 13px; height: 13px; margin-left: 3px; border-radius: 50%;
-  background: #cfd6de; color: #fff; font-size: 9px; font-weight: 700;
+  background: var(--hdx-neutral-3); color: var(--hdx-neutral-0); font-size: 9px; font-weight: 700;
   text-transform: none; cursor: pointer; vertical-align: middle;
 }
-.label .help:hover { background: #9aa3ad; }
+.label .help:hover { background: var(--hdx-neutral-5); }
 
-.status { font-size: 11px; color: #5d6b7a; }
+.status { font-size: 11px; color: var(--hdx-neutral-8); }
 #status .load-row { display: flex; justify-content: space-between; margin-bottom: 4px; }
-#status .pbar { height: 4px; background: #e3e8ee; border-radius: 2px; overflow: hidden; }
-#status .pfill { height: 100%; background: #2563cd; transition: width 0.2s ease; }
+#status .pbar { height: 4px; background: var(--hdx-neutral-2); border-radius: 2px; overflow: hidden; }
+#status .pfill { height: 100%; background: var(--hdx-primary-5); transition: width 0.2s ease; }
 
 #export {
   display: block; text-align: center; font-size: 12px; text-decoration: none;
-  padding: 7px 8px; border-radius: 6px; background: #2563cd; color: #fff;
-  font-weight: 500;
+  padding: 7px 8px; border-radius: var(--hdx-radius-sm); background: var(--hdx-primary-5); color: var(--hdx-neutral-0);
+  font-weight: var(--hdx-fw-medium);
 }
-#export:hover { background: #1d4ea8; }
+#export:hover { background: var(--hdx-primary-6); }
 
 /* Legend now lives inside the panel (below the controls), not as a floating card. */
 #legend { font-size: 11px; margin-bottom: 12px; }
 #legend .title {
   font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
-  color: #6b7a8a; font-weight: 600; margin-bottom: 7px;
+  color: var(--hdx-neutral-7); font-weight: 600; margin-bottom: 7px;
 }
 #legend .lg-row { display: flex; align-items: center; font-size: 11.5px; padding: 2px 0; }
 #legend .lg-swatch {
@@ -114,29 +121,29 @@ html, body { margin: 0; height: 100%; }
 /* Graduated strip for the building-count metric. */
 #legend .lg-bins { display: flex; gap: 2px; margin: 4px 0; }
 #legend .lg-bins .lg-swatch { flex: 1; width: auto; height: 12px; margin-right: 0; border-radius: 2px; }
-#legend .ticks { display: flex; justify-content: space-between; color: #5d6b7a; }
+#legend .ticks { display: flex; justify-content: space-between; color: var(--hdx-neutral-8); }
 #legend .key { font-size: 11px; padding: 1px 0; }
 #legend .key b { float: right; }
 
 #tooltip {
   position: absolute; z-index: 3; display: none; pointer-events: none;
-  background: rgba(16, 20, 27, 0.96); color: #fff; font-size: 12px;
-  padding: 12px 14px; border-radius: 9px; max-width: calc(100vw - 32px); line-height: 1.35;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  background: var(--hdx-brand-85); color: var(--hdx-neutral-0); font-size: 12px;
+  padding: 12px 14px; border-radius: var(--hdx-radius-sm); max-width: calc(100vw - 32px); line-height: 1.35;
+  box-shadow: var(--hdx-shadow-lg);
 }
 #tooltip b { font-size: 12.5px; }
 
 /* Multi-source comparison card (admin hover) */
 .tt-title { font-weight: 700; font-size: 14px; margin-bottom: 6px; }
-.tt-empty { color: #8b939c; font-size: 11.5px; }
+.tt-empty { color: var(--hdx-neutral-4); font-size: 11.5px; }
 table.tt { border-collapse: collapse; }
 table.tt th { text-align: left; }
 .tt-head th {
   text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em;
-  color: #9aa3ad; font-weight: 600; padding: 0 14px 5px 0; vertical-align: bottom;
+  color: var(--hdx-neutral-4); font-weight: 600; padding: 0 14px 5px 0; vertical-align: bottom;
 }
 table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; vertical-align: top; }
-.tt-rl { color: #c7ccd2; padding-right: 18px !important; }
+.tt-rl { color: var(--hdx-neutral-3); padding-right: 18px !important; }
 .tt-big { font-size: 16px; font-weight: 700; }
 .tt-bar {
   width: 70px; height: 4px; border-radius: 2px; margin-top: 4px; overflow: hidden;
@@ -145,44 +152,43 @@ table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; ver
 .tt-fill { height: 100%; background: #e0492f; border-radius: 2px; }
 .tt-frac td { padding-bottom: 6px; }
 .tt-sep td { border-bottom: 1px solid rgba(255, 255, 255, 0.16); height: 8px; padding: 0; }
-.tt-note { color: #8b939c; font-size: 10.5px; }
+.tt-note { color: var(--hdx-neutral-4); font-size: 10.5px; }
 .tt-foot {
   margin-top: 9px; padding-top: 7px; font-size: 11.5px;
   border-top: 1px solid rgba(255, 255, 255, 0.16);
 }
 .tt-foot-h { font-weight: 600; margin-top: 3px; }
-.tt-foot-l { color: #c7ccd2; padding-left: 10px; margin-top: 1px; }
+.tt-foot-l { color: var(--hdx-neutral-3); padding-left: 10px; margin-top: 1px; }
 
 /* Exploratory / attribution note — footer at the bottom of the panel. */
-#panel-about p { margin: 0; font-size: 12px; line-height: 1.4; color: #1c2430; }
-#panel-about b { color: #0d1722; font-weight: 600; }
+#panel-about p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--hdx-neutral-9); }
+#panel-about b { color: var(--hdx-neutral-95); font-weight: 600; }
 #panel-about .about-contact {
   margin-top: 6px;
   font-size: 10.5px;
-  color: #5d6b7a;
+  color: var(--hdx-neutral-8);
 }
-#panel-about .about-contact a { color: #2563cd; text-decoration: none; }
+#panel-about .about-contact a { color: var(--hdx-primary-5); text-decoration: none; }
 #panel-about .about-contact a:hover { text-decoration: underline; }
 
 /* --- methodology slide-over (glassmorphism) --------------------------------- */
 .methods-fab {
-  position: fixed; top: 14px; right: 14px; z-index: 45;
+  position: fixed; top: calc(4rem + 14px); right: 14px; z-index: 45;
   display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px 0 14px;
-  cursor: pointer; color: #2b3a4f;
-  font-size: 13px; font-weight: 600; letter-spacing: 0.01em;
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(16px) saturate(1.35); -webkit-backdrop-filter: blur(16px) saturate(1.35);
-  border: 1px solid rgba(255, 255, 255, 0.72); border-radius: 999px;
-  box-shadow: 0 6px 22px rgba(23, 38, 66, 0.16);
+  cursor: pointer; color: var(--hdx-primary-7); font-family: var(--hdx-font-body);
+  font-size: 13px; font-weight: var(--hdx-fw-medium);
+  background: var(--hdx-neutral-0);
+  border: 1px solid var(--hdx-primary-5); border-radius: var(--hdx-radius-sm);
+  box-shadow: var(--hdx-shadow-sm);
   transition: background 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
 }
 .methods-fab svg { flex: 0 0 18px; width: 18px; height: 18px; }
 .methods-fab span { white-space: nowrap; }
 .methods-fab:hover, .methods-fab:focus-visible {
-  outline: none; transform: translateY(-1px);
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 12px 30px rgba(23, 38, 66, 0.22);
+  outline: none;
+  background: var(--hdx-primary-05); border-color: var(--hdx-primary-6);
 }
+.methods-fab:focus-visible { outline: 2px solid var(--hdx-primary-5); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .methods-fab { transition: none; } }
 
 .methods[hidden] { display: none; }
@@ -284,10 +290,10 @@ table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; ver
    one screen, and this is the only view with no map underneath to anchor to. */
 #landing {
   position: absolute;
-  inset: 0;
+  top: 4rem; right: 0; bottom: 0; left: 0;
   z-index: 10;
   overflow-y: auto;
-  background: linear-gradient(180deg, #eef2f6, #e2e7ee);
+  background: var(--hdx-neutral-05);
 }
 .landing-inner {
   width: 100%;
@@ -296,48 +302,46 @@ table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; ver
   padding: 72px 24px 56px;
   color: var(--ink);
 }
-.landing-inner > img { display: block; height: 30px; width: auto; margin: 0 0 26px; }
-.landing-inner h1 { font-size: 30px; margin: 0 0 8px; letter-spacing: -0.01em; }
-.landing-inner > .sub { font-size: 14.5px; color: #5d6b7a; margin: 0 0 34px; }
+.landing-inner h1 { font-family: var(--hdx-font-display); font-weight: var(--hdx-fw-bold); color: var(--hdx-neutral-95); font-size: 30px; margin: 0 0 8px; }
+.landing-inner > .sub { font-size: 14.5px; color: var(--hdx-neutral-8); margin: 0 0 34px; }
 
 .event-card {
   display: block;
-  background: #fff;
+  background: var(--hdx-neutral-0);
   color: var(--ink);
   text-decoration: none;
-  border-radius: 12px;
+  border-radius: var(--hdx-radius-sm);
   padding: 18px 22px 20px;
   margin-bottom: 14px;
-  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  box-shadow: var(--hdx-shadow-sm);
+  border: 1px solid var(--hdx-neutral-1);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 .event-card:hover, .event-card:focus-visible {
   transform: translateY(-2px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--hdx-shadow-md);
 }
 .event-card:hover { outline: none; }
 .event-card:focus-visible {
-  outline: 2px solid #2563cd;
+  outline: 2px solid var(--hdx-primary-5);
   outline-offset: 2px;
 }
-.event-card h2 { font-size: 18px; margin: 9px 0 4px; }
-.event-card p { font-size: 12.5px; color: #5d6b7a; margin: 0; }
+.event-card h2 { font-size: 18px; font-weight: var(--hdx-fw-semibold); color: var(--hdx-neutral-95); margin: 9px 0 4px; }
+.event-card p { font-size: 12.5px; color: var(--hdx-neutral-8); margin: 0; }
 
 .event-status {
   display: inline-block;
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #e6e9ed;
-  color: #6b7a8a;
+  font-size: var(--hdx-fs-xs);
+  font-weight: var(--hdx-fw-medium);
+  line-height: var(--hdx-lh-normal);
+  padding: 2px var(--hdx-space-2);
+  border-radius: var(--hdx-radius-md);
+  background: var(--hdx-neutral-1);
+  color: var(--hdx-neutral-95);
 }
-.event-status-active { background: #dcf3e6; color: #1e7a4c; }
-.event-status-closed { background: #e6e9ed; color: #6b7a8a; }
-.event-status-rehearsal { background: #fdecc8; color: #7a4d00; } /* not a real event: working data only (ADR-0048) */
+.event-status-active { background: var(--hdx-success-1); color: var(--hdx-success-8); }
+.event-status-closed { background: var(--hdx-neutral-1); color: var(--hdx-neutral-95); }
+.event-status-rehearsal { background: var(--hdx-warning-1); color: var(--hdx-warning-8); } /* not a real event: working data only (ADR-0048) */
 
 /* Top-left entry point for data providers (spike: the submission hub lives under /form-spike/). */
 .landing-providers {
@@ -345,13 +349,14 @@ table.tt td { font-size: 12px; padding: 2px 14px 2px 0; white-space: nowrap; ver
   top: 16px;
   left: 16px;
   font-size: 13px;
-  font-weight: 600;
-  color: #1e795f;
+  font-weight: var(--hdx-fw-medium);
+  color: var(--hdx-primary-7);
   text-decoration: none;
-  background: #fff;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 999px;
+  background: var(--hdx-neutral-0);
+  border: 1px solid var(--hdx-primary-5);
+  border-radius: var(--hdx-radius-sm);
   padding: 7px 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--hdx-shadow-sm);
 }
-.landing-providers:hover, .landing-providers:focus-visible { background: #e9f5f1; border-color: #269777; outline: none; }
+.landing-providers:hover { background: var(--hdx-primary-05); border-color: var(--hdx-primary-6); }
+.landing-providers:focus-visible { outline: 2px solid var(--hdx-primary-5); outline-offset: 2px; }
