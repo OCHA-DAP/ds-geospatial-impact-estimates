@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>No access · Entra ID access test</title>
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+<link rel="stylesheet" href="/entra-test/test.css">
+</head><body class="gate">
+<p class="band">Gate page · not the page you asked for</p>
+<div class="wrap">
+<header class="hero"><p class="eyebrow">Entra ID access test · not part of the app</p>
+<h1 class="gate-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>No access</h1></header>
+<main>
+<div id="me" class="auth">checking sign-in …</div>
+<div class="gate-box">
+<p id="asked">You asked for <code></code>. You are signed in, but your account does not have the role this page needs, so the server answered with status 403 and sent this page in its place. <strong>Nothing from the page you asked for reached your browser.</strong></p>
+</div>
+<p class="muted">The line above shows your roles. To try another account, sign out, or use a private window.</p>
+<p class="topnav"><a href="/entra-test/">← All test pages</a></p>
+</main></div>
+<script src="/entra-test/me.js"></script>
+<script>
+// Name the page the user asked for. The address bar still shows it: the server swapped in this page.
+(() => {
+  const el = document.getElementById("asked");
+  const direct = /\/entra-test\/(signin|denied)(\.html)?$/.test(location.pathname);
+  if (direct) el.textContent = "You opened this gate page directly, so no other page was asked for.";
+  else el.querySelector("code").textContent = location.pathname;
+})();
+</script>
+</body></html>
