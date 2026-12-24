@@ -57,6 +57,11 @@ module.exports = lib.guarded(async function (context, req) {
   //    version: the write below replaces only what was read (api-spike/members writes it too).
   const current = await lib.getJsonWithEtag(lib.orgRel(org.slug));
   const existing = current ? current.value : null;
+  //    A listed organisation's record is kept by the review team. This route rebuilds a record
+  //    from the form, which would drop its link to HDX and leave its members with no way in.
+  if (existing && lib.hdxLink(existing) !== null) {
+    return lib.json(context, 409, { ok: false, message: `"${existing.organisation.name}" takes its members from HDX, and its details are kept by the review team. Write to the team to change them. Nothing saved.` });
+  }
   const session = lib.sessionFrom(req);
   const sessionRec = session ? await lib.registryFor(session.email) : null;
   const isMember = existing && sessionRec && sessionRec.organisation.slug === org.slug;
@@ -64,6 +69,14 @@ module.exports = lib.guarded(async function (context, req) {
     // Someone else's organisation, or a member who is not signed in. Offer the way in instead of a dead end.
     return lib.json(context, 409, { ok: false, joinable: true, slug: org.slug, organisation: existing.organisation.name,
       message: `"${existing.organisation.name}" is already registered. Choose it in the list above and ask to join it. If you are one of its members, sign in to edit it.` });
+  }
+  //    A person HDX has in a listed organisation (ADR-0061) is told so when they register
+  //    another under the address they are signed in with. Nobody else is: what this open route
+  //    answers about a typed address must not depend on whether HDX has it, or anyone could test
+  //    addresses against HDX's membership. A registration made under a member's address by
+  //    someone else moves nobody, because HDX decides first (lib.registryFor).
+  if (sessionRec && lib.hdxLink(sessionRec) !== null && sessionRec.organisation.slug !== org.slug && contact === session.email.toLowerCase()) {
+    return lib.json(context, 409, { ok: false, message: `You are already a member of "${sessionRec.organisation.name}" through HDX. Use another address for a second organisation. Nothing saved.` });
   }
   // 3. ... and under the address they signed in with. A colleague becomes a member by asking
   //    (api-spike/join) and being let in (api-spike/members), never by being typed here.
@@ -105,7 +118,8 @@ module.exports = lib.guarded(async function (context, req) {
   const saved_to = `${lib.BLOB_REL}/${lib.orgRel(org.slug)}`;
   const link = lib.linkFor(req, contact);
   await lib.sendLink(contact, link, `<b>${org.name.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</b> is ${existing ? "updated" : "registered"} on the damage analysis platform. This link signs you in so you can submit.`);
-  context.log(`signup ${contact} for ${org.slug} (subscriber ${how})`);
+  // No address is written to the log: a typed address may be a member's on HDX (ADR-0061).
+  context.log(`signup for ${org.slug} (subscriber ${how})`);
   lib.json(context, 200, { ok: true, message: `${existing ? "Updated" : "Registered"} ${org.name}. A sign-in link is on its way to ${contact}; open it to submit.`,
     organisation: org, subscriber: how, saved_to });
 });
