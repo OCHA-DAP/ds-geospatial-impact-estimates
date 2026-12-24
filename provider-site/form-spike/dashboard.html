@@ -40,7 +40,7 @@ table.subs a { color:var(--hdx-primary-6); }
 <div id="session" class="auth">checking for a session …</div>
 
 <div id="body" hidden>
-<div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" href="/form-spike/signup.html">Edit organisation</a></div></div>
+<div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" id="editorg" href="/form-spike/signup.html">Edit organisation</a></div></div>
 <div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span><span id="waitnote"></span></div>
 
 <h2>Data contract</h2>
@@ -50,7 +50,7 @@ table.subs a { color:var(--hdx-primary-6); }
 <div id="subs">loading …</div>
 
 <h2 id="members-h">Members</h2>
-<p class="help">Everyone who can sign in with their own address and submit for this organisation. A colleague asks to join by picking the organisation on the registration page, and any member lets them in here. Any member can also remove a member, or leave. The last member cannot be removed this way; the review team can do it.</p>
+<p class="help" id="members-help">Everyone who can sign in with their own address and submit for this organisation. A colleague asks to join by picking the organisation on the registration page, and any member lets them in here. Any member can also remove a member, or leave. The last member cannot be removed this way; the review team can do it.</p>
 <div id="waiting"></div>
 <ul class="members" id="members"></ul>
 <p id="membermsg"></p>
@@ -94,6 +94,16 @@ async function removeMember(m) {
     return;
   }
   renderMembers(d.ok ? d.members : MEMBERS, { ok: d.ok === true, message: d.message || `HTTP ${d.status}` });
+}
+// An organisation on our list of provider organisations takes its members from HDX (ADR-0061):
+// nobody is listed, let in or removed here. The panel says so, and says where our copy of the
+// members came from, so that made-up members or HDX's development copy are never taken for HDX.
+const HDX_SOURCE = { fixture: ["chip-warn", "test members, not from HDX"], "hdx-dev": ["chip-warn", "from HDX's development copy"], "hdx-prod": ["chip-ok", "from HDX"] };
+function renderHdxMembership(hdx) {
+  const [chip, words] = HDX_SOURCE[hdx.source] || ["chip-warn", `unknown source: ${hdx.source}`];
+  $("editorg").remove(); // its details are kept by the review team (the button's style would override `hidden`)
+  $("members-help").innerHTML = `Members of this organisation are managed on HDX. Anyone HDX has as a member of <code>${esc(hdx.organisation)}</code> signs in here with the address they use on HDX. To add or remove a person, change the organisation's members on HDX.<br>
+    <span class="chip ${chip}">${esc(words)}</span> <span class="muted">${hdx.members} ${hdx.members === 1 ? "member" : "members"} on our copy, made ${esc(fmtDate(hdx.fetched_at))}</span>`;
 }
 // People who asked to join this organisation: a member lets each in, or declines. The address
 // comes first, because the name is only what the person typed. Each is shown in a run of text of
@@ -209,6 +219,7 @@ function renderSubs(d) {
   if (d.reviewer === true) $("reviewlink").innerHTML = '<a class="btn btn-2" href="/form-spike/review.html">Review queue</a>';
   else if (d.reviewer === null) $("reviewlink").innerHTML = `<span class="chip chip-warn">reviewer list unreadable</span> <span class="muted">${esc(d.reviewer_error || "")}</span>`;
   renderMembers(d.members || []); $("body").hidden = false;
+  if (d.membership === "hdx") renderHdxMembership(d.hdx);
   ORG_NAME = d.org.name;
   $("waiting").addEventListener("click", (e) => { const b = e.target.closest("button[data-decision]"); if (b) decideJoin(WAITING[Number(b.dataset.i)], b.dataset.decision); });
   $("members").addEventListener("click", (e) => {

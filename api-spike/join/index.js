@@ -26,6 +26,8 @@ module.exports = lib.guarded(async function (context, req) {
   const rec = await lib.getJson(lib.orgRel(slug));
   if (!rec) return lib.json(context, 404, { ok: false, message: "Unknown organisation." });
   const org = rec.organisation.name;
+  // A listed organisation's members come from HDX (ADR-0061): nobody here could let an asker in.
+  if (lib.hdxLink(rec) !== null) return lib.json(context, 409, { ok: false, message: `Members of ${org} are managed on HDX. If HDX has you as a member of it, enter the address you use on HDX on the sign-in page for a link.` });
   if (lib.memberOf(rec, email)) return lib.json(context, 200, { ok: true, member: true, message: "You are already a member. Enter your email on the sign-in page for a link." });
   const theirs = await lib.getJson(lib.contactRel(email));
   if (theirs && theirs.slug !== slug) {
@@ -33,6 +35,15 @@ module.exports = lib.guarded(async function (context, req) {
     if (other && lib.memberOf(other, email)) {
       return lib.json(context, 409, { ok: false, message: `${email} is already a member of "${other.organisation.name}". One organisation per address in this spike; use another address for a second organisation.` });
     }
+  }
+  // Whether HDX has an address is said only to the person signed in with it. This route is open,
+  // and typing an address proves nothing: an answer that depended on HDX would let anyone test
+  // addresses against HDX's membership. A request made under a member's address by someone else
+  // changes nothing for the member, because HDX decides first (lib.registryFor).
+  const s = lib.sessionFrom(req);
+  const viaHdx = s && String(s.email).toLowerCase() === email ? await lib.hdxOrganisationFor(email) : null;
+  if (viaHdx) {
+    return lib.json(context, 409, { ok: false, message: `You are already a member of "${viaHdx.rec.organisation.name}" through HDX. One organisation per address in this spike; use another address for a second organisation.` });
   }
   const asked = await lib.joinRequests(slug);
   // A request that no longer counts (lib.stillWaiting: its asker was let in since, or removed

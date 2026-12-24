@@ -117,6 +117,8 @@ async function remove(context, s, b) {
   const current = await lib.getJsonWithEtag(lib.orgRel(slug));
   if (!current || !current.value.organisation) return lib.json(context, 404, { ok: false, message: "No such organisation. Nobody was removed." });
   const rec = current.value, org = rec.organisation.name, removed = lib.removedOf(rec);
+  // A listed organisation's members come from HDX (ADR-0061): a person is removed there.
+  if (lib.hdxLink(rec) !== null) return lib.json(context, 409, { ok: false, message: `Members of ${org} are managed on HDX: a person is removed from the organisation there. Nobody was removed.` });
   if (own && !lib.memberOf(rec, s.email)) return lib.json(context, 403, { ok: false, message: "Your address is not a member of this organisation any more. Nobody was removed." });
   const entry = lib.memberEntry(rec, email);
   if (!entry) return lib.json(context, 404, { ok: false, message: `${email || "That address"} is not a member of ${org}. Nobody was removed.` });
@@ -165,8 +167,13 @@ module.exports = lib.guarded(async function (context, req) {
   if (!get && body && body.decision === "remove") return remove(context, s, body); // a reviewer may name another organisation
   const mine = await lib.registryFor(s.email);
   if (!mine) return lib.json(context, 403, { ok: false, message: "Your address is not a member of a registered organisation." });
+  // A listed organisation's members come from HDX (ADR-0061): nobody waits to join it here, and
+  // nobody is let in here.
+  const managed = lib.hdxLink(mine) !== null;
   if (String(req.method).toUpperCase() === "GET") {
+    if (managed) return lib.json(context, 200, { ok: true, waiting: [], managed: "hdx" });
     return lib.json(context, 200, { ok: true, waiting: open(mine, (await lib.joinRequests(mine.organisation.slug)).value.waiting) });
   }
+  if (managed) return lib.json(context, 409, { ok: false, message: `Members of ${mine.organisation.name} are managed on HDX. Nothing changed.` });
   return decide(context, req, s, mine);
 });
