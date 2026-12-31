@@ -11,6 +11,7 @@
 .head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin:0 0 1rem; }
 .head .meta { font-size:13.5px; color:var(--hdx-neutral-7); }
 .cta { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0 0 1.4rem; } .cta .btn { margin:0; font-size:15px; padding:10px 18px; }
+.btn[hidden] { display:none; } /* the site's .btn sets a display, which would show a hidden button */
 table.subs th { white-space:nowrap; } table.subs td { font-size:13px; }
 table.subs a { color:var(--hdx-primary-6); }
 /* the data contract: a failure to load it, the contract with its Edit button, and the ways to get one */
@@ -41,7 +42,7 @@ table.subs a { color:var(--hdx-primary-6); }
 
 <div id="body" hidden>
 <div class="head"><div><h2 style="margin:0;border:0;padding:0" id="orgname"></h2><div class="meta" id="orgmeta"></div></div><div><a class="btn btn-2" id="editorg" href="/form-spike/signup.html">Edit organisation</a></div></div>
-<div class="cta"><a class="btn" href="/form-spike/submit.html">Submit a delivery</a><span class="muted">a link to your file on HDX and four answers</span><span id="reviewlink"></span><span id="waitnote"></span></div>
+<div class="cta"><a class="btn" id="addhdx" href="/form-spike/add.html" hidden>Add data from HDX</a><a class="btn" id="givelink" href="/form-spike/submit.html">Submit a delivery</a><span class="muted" id="ctawords">a link to your file on HDX and four answers</span><span id="reviewlink"></span><span id="waitnote"></span></div>
 
 <h2>Data contract</h2>
 <div id="contract">loading …</div>
@@ -220,6 +221,13 @@ function renderSubs(d) {
   else if (d.reviewer === null) $("reviewlink").innerHTML = `<span class="chip chip-warn">reviewer list unreadable</span> <span class="muted">${esc(d.reviewer_error || "")}</span>`;
   renderMembers(d.members || []); $("body").hidden = false;
   if (d.membership === "hdx") renderHdxMembership(d.hdx);
+  // An organisation whose members come from HDX chooses its files from its datasets there;
+  // giving a link stays, as the second way.
+  if (d.membership === "hdx") {
+    $("addhdx").hidden = false;
+    $("givelink").className = "btn btn-2"; $("givelink").textContent = "Give a link instead";
+    $("ctawords").textContent = "choose from your organisation's datasets on HDX";
+  }
   ORG_NAME = d.org.name;
   $("waiting").addEventListener("click", (e) => { const b = e.target.closest("button[data-decision]"); if (b) decideJoin(WAITING[Number(b.dataset.i)], b.dataset.decision); });
   $("members").addEventListener("click", (e) => {

@@ -52,12 +52,15 @@ label.pick[hidden] { display:none; } /* label.pick sets a display, which would s
 <div id="agreed" aria-live="polite"></div>
 
 <label class="q" for="column"><span class="n">2</span>Which column holds the damage?</label>
-<input type="text" id="column" autocomplete="off" placeholder="the column's name, as it is in your file">
+<input type="text" id="column" autocomplete="off" placeholder="the column's name, as it is in your file" list="columns">
+<datalist id="columns"></datalist>
+<p class="help" id="columnsin" hidden></p>
 <p class="help">Leave it empty if the file has no such column and every row is a damaged building.</p>
 
 <label class="q"><span class="n">3</span>What do that column's values mean?</label>
 <p class="help why" id="nocolumn" hidden>Not asked while question 2 is empty: every row then counts as a damaged building.</p>
 <div id="q3">
+<p class="help why" id="valuesin" hidden></p>
 <label class="pick"><input type="radio" name="kind" value="values"><span>They are categories, such as “destroyed” or “no damage”</span></label>
 <div class="under" id="kind-values" hidden>
   <div class="three">
@@ -380,8 +383,50 @@ async function start() {
   }
   // a delivery that came back starts from its own answers; a new one from the data contract, if there is one
   if (param("from")) { await startCorrection(param("from")); await contractForKeep(); }
-  else await startFromContract();
+  else { await startFromContract(); startFromChoices(); }
 }
+// ?link=…&analysed=…&area=…&event=…: a delivery begun on "Add data from HDX" (add.html), where the
+// files were chosen from the organisation's datasets. The boxes are filled with what was chosen,
+// as if it had been typed: it can be changed here, and the server checks it like anything typed.
+function startFromChoices() {
+  if (!param("link")) return;
+  $("link").value = param("link");
+  lookLink();
+  if ([...$("event").options].some((o) => o.value === param("event"))) $("event").value = param("event");
+  const how = document.querySelector(`input[name="analysed"][value="${["area", "rows", "not_stated"].includes(param("analysed")) ? param("analysed") : ""}"]`);
+  if (how) how.checked = true;
+  if (param("analysed") === "area" && param("area")) { $("area").value = param("area"); lookArea(); }
+  showKeep();
+  columnsOf(param("link"));
+}
+// The columns of the chosen file, from its listing, which "Add data from HDX" has just read:
+// offered as the box is typed in, and the values a column holds are said under question 3. A
+// help only: with no listing the questions are answered as they always were, by typing. The
+// answers are checked against the file itself either way, when the delivery is read.
+let COLUMNS = [];
+async function columnsOf(link) {
+  let file;
+  try { file = new URL(link).pathname.match(HDX_FILE); } catch { return; }
+  if (!file) return;
+  let got;
+  try { got = await api(`/api/layers?resource=${file[2].toLowerCase()}`); } catch (e) { return console.warn(`no listing for this file: ${e.message}`); }
+  if (got.state !== "done" || got.listing.refused || got.listing.layers.length !== 1) return;
+  COLUMNS = got.listing.layers[0].columns;
+  if (!COLUMNS.length) return;
+  $("columns").replaceChildren(...COLUMNS.map((c) => h("option", { value: c.name })));
+  $("columnsin").textContent = `Columns in this file: ${COLUMNS.map((c) => c.name).join(", ")}.`;
+  $("columnsin").hidden = false;
+  showValues();
+}
+function showValues() {
+  const column = COLUMNS.find((c) => c.name === $("column").value.trim());
+  const values = column && column.values ? Object.entries(column.values) : [];
+  const range = column && Array.isArray(column.range) ? column.range : null;
+  $("valuesin").textContent = values.length ? `This column holds: ${values.map(([v, n]) => `${v} (${n.toLocaleString("en-GB")} rows)`).join(", ")}.`
+    : range ? `This column holds numbers from ${range[0]} to ${range[1]}.` : "";
+  $("valuesin").hidden = !$("valuesin").textContent;
+}
+$("column").addEventListener("input", showValues);
 start();
 </script>
 </body></html>
