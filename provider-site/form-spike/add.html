@@ -234,11 +234,6 @@ function layerOf(value) {
   const file = CHOSEN.files.find((f) => f.id === id), got = LISTED.get(id);
   return file && got && got.listing && got.listing.layers[Number(i)] ? { file, layer: got.listing.layers[Number(i)], layers: got.listing.layers.length } : null;
 }
-// A delivery is one file with one layer for now (the check of a delivery takes nothing else).
-// Said here, and not after the file has been submitted and refused.
-const alone = (pick, what) => pick.layers === 1 ? null
-  : `${pick.file.name} holds ${pick.layers} layers. For now ${what} has to be a file of its own on HDX: publish that layer as its own file, and choose it here.`;
-
 $("layers").addEventListener("change", () => $("msg").replaceChildren());
 $("go").addEventListener("click", () => {
   const damage = picked("damage") ? layerOf(picked("damage")) : null;
@@ -247,10 +242,16 @@ $("go").addEventListener("click", () => {
   if (!area) return say("warn", "Choose the layer that holds the analysed area, or one of the two answers under the table.");
   if (area === picked("damage")) return say("warn", "The damage and the analysed area cannot be the same layer. If the damage layer lists every building analysed, choose that answer under the table.");
   const areaLayer = area.includes("#") ? layerOf(area) : null;
-  const problem = alone(damage, "the damage layer") || (areaLayer && alone(areaLayer, "the area layer"));
-  if (problem) return say("warn", problem);
   const next = new URLSearchParams({ link: damage.file.link, event: $("event").value, analysed: areaLayer ? "area" : area });
-  if (areaLayer) next.set("area", areaLayer.file.link);
+  // A file that holds several layers: the form is told which one was picked, by its name and, in
+  // a zip, by the file it is in. A file's only layer needs no saying.
+  const tell = (pick, layer, member) => {
+    if (pick.layers < 2) return;
+    next.set(layer, pick.layer.name);
+    if (pick.layer.member) next.set(member, pick.layer.member);
+  };
+  tell(damage, "layer", "member");
+  if (areaLayer) { next.set("area", areaLayer.file.link); tell(areaLayer, "area_layer", "area_member"); }
   location.assign(`/form-spike/submit.html?${next}`);
 });
 

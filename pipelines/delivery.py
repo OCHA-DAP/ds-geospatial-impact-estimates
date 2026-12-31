@@ -68,18 +68,29 @@ CACHE = Path("/tmp/gie_local/generic")  # the local mirror of storage, as gie.lo
 NEAR_DEGREES = 0.0005  # about 50 m: the buildings around a delivery that it is placed against
 
 
+# What `read` can be told the provider picked, and the flag for each (gie.delivery.job.picked_in).
+PICKED = {
+    "area": "--area",
+    "layer": "--layer",
+    "member": "--member",
+    "area_layer": "--area-layer",
+    "area_member": "--area-member",
+}
+
+
 def child_command(
     link: str,
     out: Path,
     command: str = "read",
     max_bytes: int | None = None,
-    area: str | None = None,
+    picked: dict[str, str] | None = None,
 ) -> list[str]:
     """This script again, isolated (-I: no environment variables, no user packages), told to do
     the reading (or, for "layers", the listing) itself and to write it to `out`."""
     script = str(Path(__file__).resolve())
     limit = [] if max_bytes is None else ["--max-bytes", str(max_bytes)]
-    limit += [] if area is None else ["--area", area]
+    for name, value in (picked or {}).items():
+        limit += [PICKED[name], value]
     return [
         sys.executable,
         "-I",
@@ -106,11 +117,11 @@ def _read(
     in_this_process: bool,
     command: str = "read",
     max_bytes: int | None = None,
-    area: str | None = None,
+    picked: dict[str, str] | None = None,
 ) -> int:
     """`read` and `layers`: both go from a link to one result, in a process of its own.
-    `max_bytes` is `layers`' size limit, for a machine with little memory. `area` is `read`'s:
-    the id of the file the provider named as the analysed area."""
+    `max_bytes` is `layers`' size limit, for a machine with little memory. `picked` is `read`'s:
+    what the provider picked of the file (PICKED)."""
     # looked up on each call, so that a test can put a stand-in for either in its place
     do, say, noun = {
         "read": (reading.read, reading.summary, "reading"),
@@ -118,7 +129,7 @@ def _read(
     }[command]
     if in_this_process:
         more = {} if max_bytes is None else {"max_bytes": max_bytes}
-        more |= {} if area is None else {"area": area}
+        more |= picked or {}
         result = do(link, **more)
         if out:
             out.write_text(json.dumps(result, indent=1))
@@ -127,7 +138,7 @@ def _read(
     with tempfile.TemporaryDirectory(prefix=f"delivery-{noun}-") as tmp:
         target = out or Path(tmp) / f"{noun}.json"
         child = subprocess.run(
-            child_command(link, target, command, max_bytes, area),
+            child_command(link, target, command, max_bytes, picked),
             env=child_environment(),
             capture_output=True,
             text=True,
@@ -501,8 +512,12 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument(
         "--area",
         help="the id of the HDX file the provider named as the analysed area: a file of the "
-        "same dataset, read as a possible area whatever it is called",
+        "same dataset (or this file itself), read as a possible area whatever it is called",
     )
+    read.add_argument("--layer", help="the layer the provider picked as the damage, by its name")
+    read.add_argument("--member", help="the zip member that layer is in, for a file in a zip")
+    read.add_argument("--area-layer", help="the layer of the area file that is the area")
+    read.add_argument("--area-member", help="the zip member that layer is in")
     read.add_argument(
         "--in-this-process",
         action="store_true",
@@ -583,7 +598,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
     if args.command == "read":
-        return _read(args.link, args.out, args.in_this_process, area=args.area)
+        picked = {name: getattr(args, name) for name in PICKED if getattr(args, name)}
+        return _read(args.link, args.out, args.in_this_process, picked=picked)
     if args.command == "layers":
         return _read(args.link, args.out, args.in_this_process, "layers", args.max_bytes)
     if args.command == "preview":

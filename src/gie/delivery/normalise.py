@@ -45,13 +45,15 @@ def _same_file(path: Path, expected: dict) -> None:
         )
 
 
-def _rows(path: Path, layer: str) -> pd.DataFrame:
+def _rows(path: Path, layer: str, member: str | None = None) -> pd.DataFrame:
+    """The rows of the layer the specification names: by its name and, when the specification
+    names the zip member it is in, by that too."""
     try:
         found = facts.frames(path)
     except facts.UnreadableFile as e:
         raise NormaliseError(f"the file can no longer be read: {e}") from e
     for frame in found:
-        if frame.name == layer:
+        if frame.name == layer and member in (None, frame.member):
             if frame.frame is None:
                 raise NormaliseError(f"the layer {layer} holds no rows that can be placed")
             return frame.frame
@@ -107,7 +109,7 @@ def normalise(spec: dict, path: Path) -> gpd.GeoDataFrame:
     """The delivery's rows, marked by its specification. ``path`` is the local copy of the file
     the specification names."""
     _same_file(path, spec["file"])
-    table = _rows(path, spec["file"]["layer"])
+    table = _rows(path, spec["file"]["layer"], spec["file"].get("member"))
     marks = _marks(table, spec["damage"])
     ref_ids = _ref_ids(table, spec.get("ids"))
     if isinstance(table, gpd.GeoDataFrame):
@@ -137,6 +139,11 @@ def normalise_area(spec: dict, path: Path) -> gpd.GeoDataFrame:
         found = facts.frames(path)
     except facts.UnreadableFile as e:
         raise NormaliseError(f"the area file can no longer be read: {e}") from e
+    if analysed.get("layer") is not None:  # one layer of the file, by its place in it
+        place = (analysed.get("member"), analysed["layer"])
+        found = tuple(f for f in found if (f.member, f.name) == place)
+        if not found:
+            raise NormaliseError(f"the area file has no layer named {analysed['layer']}")
     if len(found) != 1 or not isinstance(found[0].frame, gpd.GeoDataFrame):
         raise NormaliseError("the area file does not hold one layer of shapes")
     shapes = found[0].frame.geometry

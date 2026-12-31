@@ -37,7 +37,7 @@ test("no column means every row is a damaged building", () => {
 
 test("what was typed is kept as text, known fields only, so a returned delivery can be corrected", () => {
   const got = answersFrom({ ...typed({ column: "  damage_class  " }), organisation: "someone_else", extra: { deep: true } }, OPEN);
-  assert.deepEqual(Object.keys(got.typed).sort(), ["analysed", "area", "column", "damaged", "event", "kind", "link", "not_assessed", "not_damaged", "threshold", "when"]);
+  assert.deepEqual(Object.keys(got.typed).sort(), ["analysed", "area", "area_layer", "area_member", "column", "damaged", "event", "kind", "layer", "link", "member", "not_assessed", "not_damaged", "threshold", "when"]);
   assert.equal(got.typed.column, "damage_class");
 });
 
@@ -78,4 +78,30 @@ test("anything that is not short text is refused, never cleaned up", () => {
   assert.equal(refusal(typed({ damaged: "x".repeat(501) })), "damaged is longer than 500 characters.");
   assert.equal(refusal(typed({ kind: "other" })), "Question 3: say whether the column holds categories or numbers.");
   assert.equal(refusal(typed({ kind: "threshold", threshold: "0.5", when: "sometimes" })), "Question 3: say whether a building is damaged at least or at most at the number.");
+});
+
+// ---- layers picked from a file that holds several (ADR-0062): a GeoPackage of two layers, a zip
+const SAME = FILE; // the delivery's own file, as the link of the area
+test("a layer picked from a file of several is part of the answers, with the zip member it is in", () => {
+  const got = answersFrom(typed({ layer: "buildings", member: "shapes/buildings.shp", area_layer: "aoi", area_member: "" }), OPEN);
+  assert.deepEqual(got.answers.layer, { member: "shapes/buildings.shp", name: "buildings" });
+  assert.deepEqual(got.answers.analysed, { mode: "area_file", hdx_resource: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", member: null, layer: "aoi" });
+  // and with nothing picked the answers are what they always were
+  assert.equal("layer" in answersFrom(typed(), OPEN).answers, false);
+});
+
+test("the area can be another layer of the delivery's own file, and never the damage layer itself", () => {
+  const got = answersFrom(typed({ area: SAME, layer: "buildings", area_layer: "aoi" }), OPEN);
+  assert.equal(got.answers.analysed.hdx_resource, got.answers.analysed.hdx_resource.toLowerCase());
+  assert.deepEqual([got.answers.layer.name, got.answers.analysed.layer], ["buildings", "aoi"]);
+  assert.match(refusal(typed({ area: SAME, layer: "buildings" })), /Question 4.*which of its layers/);
+  assert.match(refusal(typed({ area: SAME, layer: "buildings", area_layer: "buildings" })), /cannot be the same layer/);
+  assert.match(refusal(typed({ area: SAME })), /Question 4/);
+});
+
+test("a pick is text of a sensible length, and a zip member is never named without its layer", () => {
+  assert.match(refusal(typed({ member: "shapes/buildings.shp" })), /no layer/);
+  assert.match(refusal(typed({ area_member: "aoi.geojson" })), /no layer/);
+  assert.match(refusal(typed({ layer: "n".repeat(201) })), /too long/);
+  assert.match(refusal(typed({ layer: { name: "buildings" } })), /layer has to be text/);
 });

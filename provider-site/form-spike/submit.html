@@ -45,6 +45,8 @@ label.pick[hidden] { display:none; } /* label.pick sets a display, which would s
 <label for="link">Link to your file on HDX</label>
 <input type="url" id="link" autocomplete="off" placeholder="https://data.humdata.org/dataset/…/resource/…">
 <div id="linkmsg" aria-live="polite"></div>
+<p class="help" id="layerin" hidden></p>
+<input type="hidden" id="layer"><input type="hidden" id="member"><input type="hidden" id="area_layer"><input type="hidden" id="area_member">
 
 <label class="q" for="event"><span class="n">1</span>Which event is this for?</label>
 <select id="event"><option value="" selected disabled>Choose the event</option></select>
@@ -83,7 +85,7 @@ label.pick[hidden] { display:none; } /* label.pick sets a display, which would s
 <p class="help why">A rate is counted against this: “392 damaged of 4,100 analysed”.</p>
 <label class="pick"><input type="radio" name="analysed" value="rows"><span>The buildings in the file. It lists every building analysed, damaged or not.</span></label>
 <label class="pick"><input type="radio" name="analysed" value="area"><span id="areawords">Every building inside an area. The area is a file in the same HDX dataset:</span></label>
-<div class="under" id="areabox"><input type="url" id="area" autocomplete="off" placeholder="link to the area file on HDX"><div id="areamsg" aria-live="polite"></div></div>
+<div class="under" id="areabox"><input type="url" id="area" autocomplete="off" placeholder="link to the area file on HDX"><div id="areamsg" aria-live="polite"></div><p class="help" id="arealayerin" hidden></p></div>
 <label class="pick"><input type="radio" name="analysed" value="not_stated"><span>Neither is known. The map then shows a count of damaged buildings and no rate.</span></label>
 
 <label class="pick" id="keepbox" hidden><input type="checkbox" id="keep"><span id="keepwords"></span></label>
@@ -192,7 +194,20 @@ $("form").addEventListener("input", () => { $("msg").replaceChildren(); showKeep
 
 // What was typed, as it is. The server builds the answers from it and refuses what cannot be
 // right; this page holds no second copy of those rules.
-const BOXES = ["link", "event", "column", "damaged", "not_damaged", "not_assessed", "when", "threshold", "area"];
+// The last four hold the layers picked on "Add data from HDX", for a file that holds several:
+// they are not typed here, and they are sent and kept like the answers that are.
+const BOXES = ["link", "event", "column", "damaged", "not_damaged", "not_assessed", "when", "threshold", "area", "layer", "member", "area_layer", "area_member"];
+// Say which layer of each file was picked. A pick belongs to its file: when the link is changed
+// by hand it no longer applies, and is dropped.
+function showLayers() {
+  const words = (layer, member) => layer ? `Layer: ${[member, layer].filter(Boolean).join(" › ")}. To pick another, go back to Add data from HDX.` : "";
+  $("layerin").textContent = words($("layer").value, $("member").value);
+  $("layerin").hidden = !$("layerin").textContent;
+  $("arealayerin").textContent = words($("area_layer").value, $("area_member").value);
+  $("arealayerin").hidden = !$("arealayerin").textContent;
+}
+$("link").addEventListener("input", () => { $("layer").value = ""; $("member").value = ""; showLayers(); });
+$("area").addEventListener("input", () => { $("area_layer").value = ""; $("area_member").value = ""; showLayers(); });
 function typed() {
   const t = Object.fromEntries(BOXES.map((f) => [f, $(f).value.trim()]));
   t.kind = t.column ? picked("kind") : ""; // no column, no question 3 (see showColumn)
@@ -210,6 +225,7 @@ function fill(t, boxes = BOXES) {
   }
   showKind();
   showColumn();
+  showLayers();
 }
 
 // ?from=<a delivery of this organisation>: this delivery corrects that one.
@@ -396,6 +412,8 @@ function startFromChoices() {
   const how = document.querySelector(`input[name="analysed"][value="${["area", "rows", "not_stated"].includes(param("analysed")) ? param("analysed") : ""}"]`);
   if (how) how.checked = true;
   if (param("analysed") === "area" && param("area")) { $("area").value = param("area"); lookArea(); }
+  for (const box of ["layer", "member", "area_layer", "area_member"]) $(box).value = param(box) || "";
+  showLayers();
   showKeep();
   columnsOf(param("link"));
 }
@@ -410,8 +428,12 @@ async function columnsOf(link) {
   if (!file) return;
   let got;
   try { got = await api(`/api/layers?resource=${file[2].toLowerCase()}`); } catch (e) { return console.warn(`no listing for this file: ${e.message}`); }
-  if (got.state !== "done" || got.listing.refused || got.listing.layers.length !== 1) return;
-  COLUMNS = got.listing.layers[0].columns;
+  if (got.state !== "done" || got.listing.refused) return;
+  // the layer that was picked, or the file's only layer
+  const layers = got.listing.layers, want = $("layer").value;
+  const layer = want ? layers.find((l) => l.name === want && (l.member || "") === $("member").value) : layers.length === 1 ? layers[0] : null;
+  if (!layer) return;
+  COLUMNS = layer.columns;
   if (!COLUMNS.length) return;
   $("columns").replaceChildren(...COLUMNS.map((c) => h("option", { value: c.name })));
   $("columnsin").textContent = `Columns in this file: ${COLUMNS.map((c) => c.name).join(", ")}.`;

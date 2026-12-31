@@ -150,14 +150,22 @@ def _analysed(reading: dict, answer: object, damage: dict) -> dict:
                         "bytes": found["bytes"],
                         "sha256": found["sha256"],
                     }
-            elif answer.get("hdx_resource") is not None and found["hdx_resource"] == answer.get(
-                "hdx_resource"
+            elif (
+                answer.get("hdx_resource") is not None
+                and found["hdx_resource"] == answer.get("hdx_resource")
+                # and the same layer of it, when the answer names one
+                and (found.get("member"), found.get("layer"))
+                == (answer.get("member"), answer.get("layer"))
             ):
                 where = {
                     "source": "hdx",
                     "hdx_dataset": reading["file"]["hdx_dataset"],
                     "hdx_resource": found["hdx_resource"],
                 }
+                if found.get("layer") is not None:
+                    where |= {"layer": found["layer"]}
+                    if found.get("member") is not None:
+                        where |= {"member": found["member"]}
                 return {
                     "mode": "area_file",
                     **where,
@@ -227,11 +235,21 @@ def build(reading: dict, answers: dict) -> dict:
     relation = _relation(answers.get("relation"))
     ids = _ids(reading, answers)
     layer = reading["layers"][0]
+    # The layer the provider picked, when they picked one: the reading has to be of that layer.
+    pick = answers.get("layer")
+    if pick is not None:
+        named = (pick.get("member"), pick.get("name")) if isinstance(pick, dict) else None
+        if named != (reading["file"].get("member"), reading["file"].get("layer")):
+            raise SpecificationError(
+                "the file was read as another layer than the one that was picked: read it again"
+            )
+    member = reading["file"].get("member")
     return {
         "version": SPEC_VERSION,
         "event": event,
         "file": {
             **_where(reading["file"]),
+            **({} if member is None else {"member": member}),
             "layer": layer["name"],
             "bytes": reading["file"]["bytes"],
             "sha256": reading["file"]["sha256"],

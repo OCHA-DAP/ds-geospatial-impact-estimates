@@ -68,9 +68,14 @@ The provider meets this on one page, "Add data from HDX": their organisation's d
 open events, then every layer of the chosen dataset with a choice of damage and analysed area.
 The page asks for the listings as soon as the datasets are shown, so most are read before one
 is needed. The choices go into the existing form (ADR-0051) as the two links it already takes,
-and the form offers the chosen file's own columns and values. A delivery is still one file
-with one layer: a layer picked from a file that holds several is refused on the page, with what
-to do instead.
+and the form offers the chosen file's own columns and values.
+
+A file that holds several layers can be a delivery (decider, 2026-12-31: providers do bundle the
+analysis and the area in one GeoPackage). The page tells the form which layer was picked, by
+its name and, in a zip, by the member it is in; the answers carry it; the job tells the reader;
+and the reading, the specification and the rows are of that layer. The area can be another
+layer of the delivery's own file, and never the damage layer itself. With no pick, a file of
+several layers is refused as before: nothing is guessed from which layer comes first.
 
 The check of a delivery changes in one way. It used to consider as the analysed area only the
 files beside the product whose names look like an area ("mask", "aoi", "extent"), so a provider
@@ -97,8 +102,8 @@ few large areas and covers the product. Going by names stays for when nobody sai
 * Bad, because every listing is one more record in the registry folder, and the site's own
   listing of that folder reads one page and stops with an error beyond it (5,000 records).
 
-The check of a delivery is not changed: `reading.read` still takes a file with one layer. A
-pick from a listing is not yet carried into a specification.
+The check of a delivery reads the layers the provider picked (below). A file of several layers
+that comes with no pick is still refused.
 
 ## Pros and Cons of the Options
 
@@ -172,8 +177,7 @@ afterwards. On the first deploy the isolated reader could not find its libraries
 it could, and why is not known. The app refuses to read when it cannot start the reader
 isolated, and has a second way to start it that has only been run in a test.
 
-Not decided here: how a pick of one layer among several is carried into the specification, so
-that a bundled GeoPackage or zip can be a delivery; whether an organisation's last pick is kept
+Not decided here: whether an organisation's last pick is kept
 with its data contract (ADR-0054); where the reader app runs for good (the try-out is on an
 empty app of a shared plan).
 

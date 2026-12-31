@@ -8,8 +8,13 @@
 const EVENTS = require("./events.json"); // a copy of events.yaml, kept equal to it by a test
 const TAKES_DELIVERIES = ["active", "rehearsal"]; // an event's status, as events.yaml has it
 // What the form sends: each field as text, as typed. Nothing else in a request is read.
-const FIELDS = ["link", "event", "column", "kind", "damaged", "not_damaged", "not_assessed", "when", "threshold", "analysed", "area"];
+// The last four are not typed: "Add data from HDX" fills them in when the provider picks a layer
+// of a file that holds several (ADR-0062). A layer is told apart by its name and, in a zip, by
+// the member it is in.
+const FIELDS = ["link", "event", "column", "kind", "damaged", "not_damaged", "not_assessed", "when", "threshold", "analysed", "area",
+  "layer", "member", "area_layer", "area_member"];
 const MAX_TEXT = 500;
+const MAX_NAME = 200; // of a layer's name or a member's path, as a listing holds them
 // One file on HDX: /dataset/<name or id>/resource/<id>, with or without its download part.
 const HDX_FILE = /^\/dataset\/([^/]+)\/resource\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})(?:\/|\/download\/[^/]+\/?)?$/i;
 
@@ -84,6 +89,17 @@ function analysedOf(t, damage) {
   throw new Refused("Question 4: say which buildings were analysed.");
 }
 
+// A picked layer as { member, name }, or null when none was picked. `what` starts the sentence
+// when the pick cannot be right.
+function pickOf(name, member, what) {
+  if (!name) {
+    if (member) throw new Refused(`${what}: a file inside a zip is named, and no layer of it. Choose the layer again on Add data from HDX.`);
+    return null;
+  }
+  if (name.length > MAX_NAME || member.length > MAX_NAME) throw new Refused(`${what}: the layer's name is too long.`);
+  return { member: member || null, name };
+}
+
 // { typed, answers } for a request body, where `open` lists the ids of the events that take
 // deliveries. Throws Refused for the first answer that is missing or cannot be right.
 function answersFrom(body, open) {
@@ -93,10 +109,23 @@ function answersFrom(body, open) {
   if (!t.event) throw new Refused("Question 1: choose the event.");
   if (!open.includes(t.event)) throw new Refused(`Question 1: ${t.event.slice(0, 80)} does not take deliveries.`);
   const damage = damageOf(t);
-  const analysed = analysedOf(t, damage);
+  let analysed = analysedOf(t, damage);
+  // The layers picked, when the files hold several. The job reads exactly these, so the area can
+  // be another layer of the delivery's own file, and can never be the damage layer itself.
+  const layer = pickOf(t.layer, t.member, "The damage layer");
+  if (analysed.mode === "area_file") {
+    const area = pickOf(t.area_layer, t.area_member, "Question 4");
+    if (analysed.hdx_resource === hdxFileId(t.link)) {
+      if (!area) throw new Refused("Question 4: the area is in the same file as the damage. Say which of its layers it is: choose it on Add data from HDX.");
+      if (layer && area.name === layer.name && area.member === layer.member) throw new Refused("Question 4: the damage and the analysed area cannot be the same layer.");
+    }
+    if (area) analysed = { ...analysed, member: area.member, layer: area.name };
+  } else if (t.area_layer || t.area_member) {
+    pickOf(t.area_layer, t.area_member, "Question 4"); // still refused when it cannot be right
+  }
   // Every delivery starts a line of its own for now. Saying that one updates or replaces an
   // earlier one is the versions design's question, which the form does not ask yet.
-  return { typed: t, answers: { event: t.event, damage, analysed, relation: { how: "starts" } } };
+  return { typed: t, answers: { event: t.event, ...(layer ? { layer } : {}), damage, analysed, relation: { how: "starts" } } };
 }
 
 // A data contract: what was agreed with an organisation, before a crisis, about questions 2 to 4.

@@ -306,3 +306,39 @@ def test_read_hands_the_area_file_the_provider_named_to_the_process_that_reads(
     )
     assert delivery.main([*args, "--in-this-process"]) == 0
     assert seen == {"area": area}
+
+
+def test_read_hands_every_pick_to_the_process_that_reads(delivery, monkeypatch, tmp_path):
+    picks = {
+        "--area": "0000aaaa-0000-4000-8000-000000000002",
+        "--layer": "buildings",
+        "--member": "shapes/buildings.shp",
+        "--area-layer": "aoi",
+        "--area-member": "aoi.geojson",
+    }
+    calls = {}
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(REFUSED_READING))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    flags = [part for pair in picks.items() for part in pair]
+    args = ["read", LINK, *flags, "--out", str(tmp_path / "r.json")]
+    assert delivery.main(args) == 0
+    for flag, value in picks.items():
+        assert calls["cmd"][calls["cmd"].index(flag) + 1] == value
+
+    seen = {}
+    monkeypatch.setattr(
+        delivery.reading, "read", lambda link, **picked: seen.update(picked) or REFUSED_READING
+    )
+    assert delivery.main([*args, "--in-this-process"]) == 0
+    assert seen == {
+        "area": picks["--area"],
+        "layer": "buildings",
+        "member": "shapes/buildings.shp",
+        "area_layer": "aoi",
+        "area_member": "aoi.geojson",
+    }

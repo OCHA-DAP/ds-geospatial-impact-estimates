@@ -164,6 +164,7 @@ class Frame:
     name: str
     driver: str
     frame: pd.DataFrame | None
+    member: str | None = None  # the zip member the layer came from; None outside a zip
 
 
 @dataclass(frozen=True)
@@ -767,6 +768,13 @@ def frames(
 ) -> tuple[Frame, ...]:
     """The rows of each layer of a local file, opened and checked exactly as ``read_file`` opens
     and checks it."""
+    if path.suffix.lower() == ".zip":
+        parts = _zip_parts(path, max_member_bytes, max_decoded_bytes)
+        return tuple(
+            Frame(layer.name, layer.driver, rows(), member)
+            for member, pairs in parts
+            for layer, rows in pairs
+        )
     return tuple(
         Frame(layer.name, layer.driver, rows())
         for layer, rows in _open(path, max_member_bytes, max_decoded_bytes)
