@@ -206,3 +206,79 @@ def test_normalise_says_why_it_stopped(delivery, make, tmp_path, capsys):
     assert delivery.main(args) == 1
     assert "changed since it was read" in capsys.readouterr().err
     assert not (out / "delivered.parquet").exists()
+
+
+def test_layers_starts_the_listing_in_a_separate_process_with_an_empty_environment(
+    delivery, monkeypatch, tmp_path, capsys
+):
+    calls = {}
+    refused = {
+        "version": 1,
+        "file": {},
+        "refused": {"reason": "not a link to a file on HDX", "rule": "hdx"},
+        "layers": [],
+    }
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd, **kw)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(refused))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    assert delivery.main(["layers", LINK, "--out", str(tmp_path / "l.json")]) == 0
+    assert calls["cmd"][:2] == [sys.executable, "-I"]
+    assert calls["cmd"][3] == "layers" and "--in-this-process" in calls["cmd"]
+    assert set(calls["env"]) == {"GDAL_SKIP"}  # nothing of this shell goes in
+    assert "Could not be read" in capsys.readouterr().out
+
+
+def test_layers_hands_its_size_limit_to_the_process_that_opens_the_file(
+    delivery, monkeypatch, tmp_path
+):
+    calls = {}
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd)
+        listed = {"version": 1, "file": {}, "refused": {"reason": "x", "rule": "hdx"}, "layers": []}
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(listed))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    args = ["layers", LINK, "--max-bytes", "50000000", "--out", str(tmp_path / "l.json")]
+    assert delivery.main(args) == 0
+    at = calls["cmd"].index("--max-bytes")
+    assert calls["cmd"][at + 1] == "50000000"
+
+    seen = {}
+    monkeypatch.setattr(
+        delivery.listing, "read", lambda link, max_bytes: seen.update(n=max_bytes) or listed_none()
+    )
+    assert delivery.main([*args, "--in-this-process"]) == 0
+    assert seen == {"n": 50000000}
+
+
+def listed_none():
+    return {"version": 1, "file": {}, "refused": {"reason": "x", "rule": "hdx"}, "layers": []}
+
+
+def test_a_failed_listing_child_is_an_error_not_a_refusal(delivery, monkeypatch, tmp_path, capsys):
+    def run(cmd, **kw):
+        return subprocess.CompletedProcess(cmd, 1, "", "Traceback\nRuntimeError: disk full")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    assert delivery.main(["layers", LINK, "--out", str(tmp_path / "l.json")]) == 1
+    captured = capsys.readouterr()
+    assert "The listing failed" in captured.err and "RuntimeError: disk full" in captured.err
+
+
+def test_the_real_listing_child_runs_isolated_and_writes_a_listing(delivery, tmp_path, capsys):
+    # no stand-in: a link that is refused before any network call goes through the real child
+    out = tmp_path / "l.json"
+    assert delivery.main(["layers", "https://example.org/not-on-hdx", "--out", str(out)]) == 0
+    assert json.loads(out.read_text()) == {
+        "version": 1,
+        "file": {},
+        "refused": json.loads(out.read_text())["refused"],
+        "layers": [],
+    }
+    assert json.loads(out.read_text())["refused"]["rule"] == "hdx"

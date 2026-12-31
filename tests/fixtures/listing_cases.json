@@ -1,0 +1,1346 @@
+{
+ "about": "Listings that the two checks of a listing's shape must agree on: gie.delivery.listing.check (Python, the listing job) and api-spike/shared/listings.js (the provider site). Made by a script; tests/delivery/test_listing.py and api-spike/test/listings.test.js both run every case.",
+ "kinds": [
+  "building_polygons",
+  "points",
+  "cells",
+  "areas",
+  "table",
+  "raster",
+  "other"
+ ],
+ "readable_suffixes": [
+  ".csv",
+  ".fgb",
+  ".geojson",
+  ".gpkg",
+  ".json",
+  ".parquet",
+  ".shp",
+  ".tif",
+  ".tiff",
+  ".zip"
+ ],
+ "max_name_chars": 200,
+ "max_listing_bytes": 1048576,
+ "max_file_bytes": 524288000,
+ "valid": [
+  {
+   "why": "one layer of a plain file",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a refused file: no layers and a reason",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": {
+     "reason": "the file holds no rows",
+     "rule": "file"
+    },
+    "layers": []
+   }
+  },
+  {
+   "why": "a link HDX refused: nothing known about the file",
+   "listing": {
+    "version": 1,
+    "file": {},
+    "refused": {
+     "reason": "not a link",
+     "rule": "hdx"
+    },
+    "layers": []
+   }
+  },
+  {
+   "why": "two layers of one file",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     },
+     {
+      "member": null,
+      "name": "aoi",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 1,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "areas",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": []
+     }
+    ]
+   }
+  },
+  {
+   "why": "the same layer name in two members of a zip",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": "a/area.geojson",
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     },
+     {
+      "member": "b/area.geojson",
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a name of exactly 200 characters",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "invalid": [
+  {
+   "why": "not a record",
+   "listing": null
+  },
+  {
+   "why": "a list",
+   "listing": []
+  },
+  {
+   "why": "text",
+   "listing": "listing"
+  },
+  {
+   "why": "another version",
+   "listing": {
+    "version": 2,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a key too many",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ],
+    "extra": 1
+   }
+  },
+  {
+   "why": "a key missing",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "file is not a record",
+   "listing": {
+    "version": 1,
+    "file": [],
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a file id that is not an id",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_resource": "not-an-id"
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a file id that is not text",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_resource": 5
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a reason that is not text",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": {
+     "reason": 5,
+     "rule": "file"
+    },
+    "layers": []
+   }
+  },
+  {
+   "why": "a rule nobody has",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": {
+     "reason": "x",
+     "rule": "whim"
+    },
+    "layers": []
+   }
+  },
+  {
+   "why": "refused with a key too many",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": {
+     "reason": "x",
+     "rule": "file",
+     "more": 1
+    },
+    "layers": []
+   }
+  },
+  {
+   "why": "a refused file that has layers",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": {
+     "reason": "x",
+     "rule": "file"
+    },
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "layers is not a list",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": {}
+   }
+  },
+  {
+   "why": "a layer that is not a record",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     "buildings"
+    ]
+   }
+  },
+  {
+   "why": "a layer name too long",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an empty layer name",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a layer name that is not text",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": 5,
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a member that is not text",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": 5,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an empty member",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": "",
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a member too long",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "rows that is not a count",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": "many",
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "rows below zero",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": -1,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "rows that is true",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": true,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "rows with a fraction",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 1.5,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a kind nobody gives",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "mystery",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "columns is not a list",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": "damaged"
+     }
+    ]
+   }
+  },
+  {
+   "why": "a column that is not a record",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       "damaged"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "a column name too long",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "an empty column name",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "why": "the same member and name twice",
+   "listing": {
+    "version": 1,
+    "file": {
+     "hdx_dataset": "9a8b7c6d-0000-4000-8000-00000000000a",
+     "hdx_resource": "00000001-0000-4000-8000-000000000000",
+     "name": "buildings.gpkg",
+     "bytes": 100
+    },
+    "refused": null,
+    "layers": [
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     },
+     {
+      "member": null,
+      "name": "buildings",
+      "driver": "GPKG",
+      "crs": "EPSG:32619",
+      "rows": 60,
+      "extent": [
+       -67.0,
+       10.0,
+       -66.9,
+       10.1
+      ],
+      "geometry": {
+       "Polygon": 60
+      },
+      "kind": "building_polygons",
+      "kind_rule": "building-sized polygons (median 62 m2)",
+      "shapes": {
+       "missing": 0
+      },
+      "columns": [
+       {
+        "name": "damaged",
+        "dtype": "int64"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

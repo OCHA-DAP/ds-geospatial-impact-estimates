@@ -5,6 +5,8 @@ docs/superpowers/specs/2026-12-08-automatic-processing-design.md):
 
     read       a link to one file on HDX  ->  a reading: what the file holds, what the reader
                proposes, or why the file was refused
+    layers     a link to one file on HDX  ->  a listing: every layer of the file and where in
+               it the layer sits, for the provider to pick from
     specify    a reading + the answers    ->  the specification the pipeline will process
     normalise  a specification + its file ->  the file's rows, each marked damaged, not damaged
                or not assessed (the first part of the generic step)
@@ -14,10 +16,10 @@ docs/superpowers/specs/2026-12-08-automatic-processing-design.md):
                by hand: it reads storage and writes only the folder you name)
     preview    what `process` wrote       ->  a map of the placed delivery and a page to view it
 
-`read`, `read-stored` and `normalise` open a file somebody else made. They therefore run in a
-separate process that is given nothing of this shell (no storage key, no token) and only the few
-GDAL drivers the reader uses. Until the scheduled job exists, run them only on files that were
-opened before.
+`read`, `layers`, `read-stored` and `normalise` open a file somebody else made. They therefore
+run in a separate process that is given nothing of this shell (no storage key, no token) and only
+the few GDAL drivers the reader uses. Until the scheduled job exists, run them only on files
+that were opened before.
 
 `process` reads storage and writes no pipeline output; every other command touches no storage.
 All of them write only the files and folders you name.
@@ -48,6 +50,7 @@ import pandas as pd
 
 from gie.delivery import (
     facts,
+    listing,
     normalise,
     place,
     preview,
@@ -65,11 +68,24 @@ CACHE = Path("/tmp/gie_local/generic")  # the local mirror of storage, as gie.lo
 NEAR_DEGREES = 0.0005  # about 50 m: the buildings around a delivery that it is placed against
 
 
-def child_command(link: str, out: Path) -> list[str]:
+def child_command(
+    link: str, out: Path, command: str = "read", max_bytes: int | None = None
+) -> list[str]:
     """This script again, isolated (-I: no environment variables, no user packages), told to do
-    the reading itself and to write it to `out`."""
+    the reading (or, for "layers", the listing) itself and to write it to `out`."""
     script = str(Path(__file__).resolve())
-    return [sys.executable, "-I", script, "read", link, "--in-this-process", "--out", str(out)]
+    limit = [] if max_bytes is None else ["--max-bytes", str(max_bytes)]
+    return [
+        sys.executable,
+        "-I",
+        script,
+        command,
+        link,
+        "--in-this-process",
+        "--out",
+        str(out),
+        *limit,
+    ]
 
 
 def child_environment() -> dict[str, str]:
@@ -79,17 +95,30 @@ def child_environment() -> dict[str, str]:
     return {"GDAL_SKIP": ",".join(facts.drivers_to_skip())}
 
 
-def _read(link: str, out: Path | None, in_this_process: bool) -> int:
+def _read(
+    link: str,
+    out: Path | None,
+    in_this_process: bool,
+    command: str = "read",
+    max_bytes: int | None = None,
+) -> int:
+    """`read` and `layers`: both go from a link to one result, in a process of its own.
+    `max_bytes` is `layers`' size limit, for a machine with little memory."""
+    # looked up on each call, so that a test can put a stand-in for either in its place
+    do, say, noun = {
+        "read": (reading.read, reading.summary, "reading"),
+        "layers": (listing.read, listing.summary, "listing"),
+    }[command]
     if in_this_process:
-        result = reading.read(link)
+        result = do(link) if max_bytes is None else do(link, max_bytes=max_bytes)
         if out:
             out.write_text(json.dumps(result, indent=1))
-        print(reading.summary(result))
+        print(say(result))
         return 0
-    with tempfile.TemporaryDirectory(prefix="delivery-reading-") as tmp:
-        target = out or Path(tmp) / "reading.json"
+    with tempfile.TemporaryDirectory(prefix=f"delivery-{noun}-") as tmp:
+        target = out or Path(tmp) / f"{noun}.json"
         child = subprocess.run(
-            child_command(link, target),
+            child_command(link, target, command, max_bytes),
             env=child_environment(),
             capture_output=True,
             text=True,
@@ -97,10 +126,10 @@ def _read(link: str, out: Path | None, in_this_process: bool) -> int:
         )
         if child.returncode != 0:
             last = (child.stderr.strip().splitlines() or ["it wrote no error text"])[-1]
-            print(f"The reading failed. This is an error, not a refusal: {last}", file=sys.stderr)
+            print(f"The {noun} failed. This is an error, not a refusal: {last}", file=sys.stderr)
             return 1
         result = json.loads(target.read_text())
-    print(reading.summary(result))
+    print(say(result))
     return 0
 
 
@@ -465,6 +494,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="do the reading in this process (what the separate process is started with)",
     )
+    layers = commands.add_parser("layers", help="list every layer of one HDX file")
+    layers.add_argument("link", help="the link to one file on HDX")
+    layers.add_argument("--out", type=Path, help="write the listing (JSON) here")
+    layers.add_argument(
+        "--max-bytes",
+        type=int,
+        help="refuse a file larger than this, as downloaded or as unpacked from a zip",
+    )
+    layers.add_argument(
+        "--in-this-process",
+        action="store_true",
+        help="do the listing in this process (what the separate process is started with)",
+    )
     specify = commands.add_parser(
         "specify", help="build a specification from a reading and answers"
     )
@@ -528,6 +570,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.command == "read":
         return _read(args.link, args.out, args.in_this_process)
+    if args.command == "layers":
+        return _read(args.link, args.out, args.in_this_process, "layers", args.max_bytes)
     if args.command == "preview":
         return _preview(args.out, args.located)
     if args.command == "read-stored":

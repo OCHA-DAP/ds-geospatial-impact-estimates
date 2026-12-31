@@ -238,3 +238,10 @@ def test_the_real_download_follows_a_redirect_into_the_allowed_folder_and_no_oth
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_the_file_carries_when_hdx_says_it_last_changed_or_none_when_hdx_says_nothing():
+    changed = hdx.file_from_record(record(last_modified="2026-12-30T10:00:00.000000"), RID)
+    assert changed.modified == "2026-12-30T10:00:00.000000"
+    assert hdx.file_from_record(record(), RID).modified is None
+    assert hdx.file_from_record(record(last_modified=20261230), RID).modified is None

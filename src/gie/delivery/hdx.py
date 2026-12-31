@@ -22,7 +22,7 @@ import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -36,6 +36,10 @@ _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _FILE_PATH = re.compile(rf"^/dataset/([^/]+)/resource/({_UUID})(?:/|/download/[^/]+/?)?$", re.I)
 _DATASET_PATH = re.compile(r"^/dataset/[^/]+/?$")
 _ID = re.compile(rf"^{_UUID}$", re.I)
+_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{1,99}$")  # a dataset's or an organisation's name on HDX
+_COUNTRY = re.compile(r"^[a-z]{3}$")  # a country as HDX names it: three letters, lower case
+SEARCH_ROWS = 100  # datasets asked for per request
+MAX_TEXT_CHARS = 500  # of a title or a period, kept for a page to show
 
 
 class HdxError(ValueError):
@@ -63,6 +67,7 @@ class HdxFile:
     url: str
     record: dict[str, object]  # what HDX states about the dataset, shown to the provider
     siblings: tuple[Sibling, ...]
+    modified: str | None = None  # when HDX says the file last changed; None when it says nothing
 
 
 def parse_link(link: str) -> tuple[str, str]:
@@ -120,6 +125,7 @@ def file_from_record(record: dict, resource_id: str) -> HdxFile:
     ) or name in ("", ".", ".."):
         raise HdxError("HDX gives this file a download address outside HDX's download path")
     method = record.get("methodology")
+    changed = res.get("last_modified")
     facts: dict[str, object] = {
         "organisation": (record.get("organization") or {}).get("title"),
         "title": record.get("title"),
@@ -150,6 +156,7 @@ def file_from_record(record: dict, resource_id: str) -> HdxFile:
         url=url,
         record=facts,
         siblings=siblings,
+        modified=changed if isinstance(changed, str) else None,
     )
 
 
@@ -206,6 +213,69 @@ def lookup(
             ) from e
         raise
     return file_from_record(answer["result"], resource_id)
+
+
+def _text(value: object) -> str | None:
+    return None if value is None else str(value)[:MAX_TEXT_CHARS]
+
+
+def dataset_summary(record: dict) -> dict:
+    """What our copy of an organisation's datasets keeps of one dataset record: enough to show
+    it and to tell whether a file changed. Ids and names become parts of addresses and of
+    records' names further on, so nothing but an id or a name passes."""
+    dataset_id, name = str(record.get("id")), str(record.get("name"))
+    if not _ID.match(dataset_id) or not _NAME.match(name):
+        raise HdxError(
+            f"HDX's search returned a dataset whose id or name is not one: {dataset_id[:60]!r}"
+        )
+    files = []
+    for res in record.get("resources") or []:
+        if not _ID.match(str(res.get("id"))):
+            raise HdxError(
+                f"HDX's dataset {name} holds a file whose id is not an id: "
+                f"{str(res.get('id'))[:60]!r}"
+            )
+        changed = res.get("last_modified")
+        files.append(
+            {
+                "id": str(res["id"]).lower(),
+                "name": _file_name(res)[:MAX_TEXT_CHARS],
+                "format": str(res.get("format") or "")[:MAX_TEXT_CHARS],
+                "bytes": _size(res),
+                "modified": changed if isinstance(changed, str) else None,
+                "stored_by_hdx": res.get("url_type") == "upload",
+            }
+        )
+    return {
+        "id": dataset_id.lower(),
+        "name": name,
+        "title": _text(record.get("title")),
+        "period": _text(record.get("dataset_date")),
+        "countries": [_text(g.get("title")) for g in record.get("groups") or []],
+        "country_codes": [str(g.get("name") or "")[:10] for g in record.get("groups") or []],
+        "organisation": (record.get("organization") or {}).get("name"),
+        "files": files,
+    }
+
+
+def organisation_datasets(
+    name: str, countries: Sequence[str], *, fetch_json: Callable[[str], dict] | None = None
+) -> list[dict]:
+    """The public datasets HDX lists for the organisation with this name on HDX, in any of
+    these countries (as HDX names them: "ven"), as HDX's own records. HDX's public search: no
+    key, and no file is read."""
+    if not _NAME.match(name):
+        raise HdxError(f"not an organisation's name on HDX: {name[:60]!r}")
+    if not countries or not all(isinstance(c, str) and _COUNTRY.match(c) for c in countries):
+        raise HdxError(f"not a list of countries as HDX names them: {list(countries)[:5]!r}")
+    wanted = urllib.parse.quote(f"organization:{name} AND groups:({' OR '.join(countries)})")
+    found: list[dict] = []
+    while True:
+        url = f"{HDX}/api/3/action/package_search?fq={wanted}&rows={SEARCH_ROWS}&start={len(found)}"
+        result = (fetch_json or _fetch_json)(url)["result"]
+        found += result["results"]
+        if not result["results"] or len(found) >= result["count"]:
+            return found
 
 
 def download(

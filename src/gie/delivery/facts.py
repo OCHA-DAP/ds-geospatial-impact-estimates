@@ -166,6 +166,16 @@ class Frame:
     frame: pd.DataFrame | None
 
 
+@dataclass(frozen=True)
+class Member:
+    """A layer and where in the file it sits: ``member`` is the path of the zip member it came
+    from, and None when the file is not a zip. Two members of one zip can hold layers of the
+    same name, so a layer is told apart by both."""
+
+    member: str | None
+    layer: Layer
+
+
 # A layer's facts, with what makes its rows on demand: ``read_file`` never pays for the rows.
 _Pair = tuple[Layer, Callable[[], "pd.DataFrame | None"]]
 
@@ -663,8 +673,11 @@ def _is_mac_extra(member: str) -> bool:
     return "__MACOSX" in path.parts or path.name.startswith("._")
 
 
-def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[_Pair, ...]:
-    """The readable members of a zip, read in place. The zip is never unpacked."""
+def _zip_parts(
+    path: Path, max_member_bytes: int, max_decoded_bytes: int
+) -> tuple[tuple[str, tuple[_Pair, ...]], ...]:
+    """The readable members of a zip, read in place: each member's path in the zip, with its
+    layers. The zip is never unpacked."""
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as e:
@@ -688,7 +701,7 @@ def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tupl
                     "this reader takes"
                 )
         suffixes = sorted({PurePosixPath(m.filename).suffix.lower() for m in members})
-        layers: list[_Pair] = []
+        parts: list[tuple[str, tuple[_Pair, ...]]] = []
         for m in members:
             name = PurePosixPath(m.filename).name
             suffix = PurePosixPath(m.filename).suffix.lower()
@@ -701,18 +714,24 @@ def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tupl
             except ZIP_MEMBER_ERRORS as e:
                 raise UnreadableFile(f"{name} could not be read from the zip: {e}") from e
             if suffix in VECTOR:
-                layers += _read_vector(f"/vsizip/{path}/{m.filename}", name, data)
+                pairs = _read_vector(f"/vsizip/{path}/{m.filename}", name, data)
             elif suffix in TABLE:
-                layers += _read_table(data, name)
+                pairs = _read_table(data, name)
             elif suffix in PARQUET:
-                layers += _read_parquet(io.BytesIO(data), name, max_decoded_bytes)
+                pairs = _read_parquet(io.BytesIO(data), name, max_decoded_bytes)
             else:
-                layers += _raster(data, name)
-        if not layers:
+                pairs = _raster(data, name)
+            parts.append((m.filename, pairs))
+        if not parts:
             raise UnreadableFile(
                 f"the zip holds nothing this reader can read ({', '.join(suffixes) or 'no files'})"
             )
-        return tuple(layers)
+        return tuple(parts)
+
+
+def _read_zip(path: Path, max_member_bytes: int, max_decoded_bytes: int) -> tuple[_Pair, ...]:
+    parts = _zip_parts(path, max_member_bytes, max_decoded_bytes)
+    return tuple(pair for _, pairs in parts for pair in pairs)
 
 
 def read_file(
@@ -723,6 +742,21 @@ def read_file(
 ) -> tuple[Layer, ...]:
     """The layers of a local file, by its extension. Zips are read in place."""
     return tuple(layer for layer, _ in _open(path, max_member_bytes, max_decoded_bytes))
+
+
+def members(
+    path: Path,
+    *,
+    max_member_bytes: int = hdx.MAX_BYTES,
+    max_decoded_bytes: int = MAX_DECODED_BYTES,
+) -> tuple[Member, ...]:
+    """The layers of a local file, each with where in the file it sits. Opened and checked
+    exactly as ``read_file`` opens and checks it, and in the same order."""
+    if path.suffix.lower() == ".zip":
+        parts = _zip_parts(path, max_member_bytes, max_decoded_bytes)
+        return tuple(Member(member, layer) for member, pairs in parts for layer, _ in pairs)
+    opened = _open(path, max_member_bytes, max_decoded_bytes)
+    return tuple(Member(None, layer) for layer, _ in opened)
 
 
 def frames(
