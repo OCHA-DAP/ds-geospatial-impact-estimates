@@ -270,6 +270,28 @@ class Make:
         empty.to_file(path, layer="nothing_yet", geometry_type="Polygon", mode="a")
         return path
 
+    def with_area_layer(self, name, n=60) -> Path:
+        """A GeoPackage as some providers bundle it: the buildings in one layer, named as the
+        file is, and the analysed area in a second layer named "aoi"."""
+        path = self.buildings(name, n=n, columns={"damaged": [0, 1] * (n // 2)})
+        area = gpd.read_file(self.area(f"_aoi_{Path(name).stem}.geojson"))
+        area.to_file(path, layer="aoi", mode="a")
+        return path
+
+    def zip_of(self, name, members: dict[str, Path]) -> Path:
+        """A zip holding these files, each under the member path given for it."""
+        path = self.path(name)
+        with zipfile.ZipFile(path, "w") as z:
+            for member, source in members.items():
+                z.write(source, member)
+        return path
+
+    def shapefile_parts(self, stem, n=60) -> dict[str, Path]:
+        """The parts of one shapefile of buildings, by file name (buildings.shp, .dbf, ...)."""
+        shp = self.path(f"_parts_{stem}/buildings.shp")
+        gpd.read_file(self.buildings(f"_src_{stem}.gpkg", n=n)).to_file(shp)
+        return {part.name: part for part in sorted(shp.parent.iterdir())}
+
     def mac_zip(self, name) -> Path:
         """A shapefile zipped the way Finder does it: every part has a "._" twin under __MACOSX."""
         plain = self.shapefile_zip(f"_plain_{name}")
@@ -364,8 +386,13 @@ def fake_hdx():
                 ),
             )
 
-        def download(file, folder):
+        def download(file, folder, max_bytes=hdx.MAX_BYTES):
             name, path = by_id[file.resource_id]
+            if path.stat().st_size > max_bytes:  # as hdx.download refuses it
+                raise hdx.HdxError(
+                    f"the file is larger than the {max_bytes} bytes this reader takes: "
+                    f"HDX states {path.stat().st_size} bytes"
+                )
             folder.mkdir(parents=True, exist_ok=True)
             target = folder / name
             if target.exists():

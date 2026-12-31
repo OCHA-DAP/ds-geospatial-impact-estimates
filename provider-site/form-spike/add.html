@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Add data from HDX</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@700&family=Roboto:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/form-spike/hdx-tokens.css">
+<link rel="stylesheet" href="/form-spike/_shared.css">
+<style>
+.wrap { max-width:1040px; }
+/* one dataset: c-content-card with its title, what HDX says about it, and one button */
+.dataset { display:flex; justify-content:space-between; align-items:flex-start; gap:var(--hdx-space-4); margin:0 0 var(--hdx-space-3); }
+.dataset.chosen { border-color:var(--hdx-primary-5); }
+.dataset h3 { font-size:var(--hdx-fs-m); font-weight:var(--hdx-fw-semibold); margin:0 0 2px; overflow-wrap:anywhere; }
+.dataset .meta { font-size:var(--hdx-fs-xs); color:var(--hdx-neutral-7); margin:0; }
+.dataset .btn { flex:none; margin:0; }
+.btn[hidden] { display:none; }
+/* the layers of the chosen dataset: one row per layer, a choice in each of two columns */
+table.layers td, table.layers th { vertical-align:middle; }
+table.layers th.pick, table.layers td.pick { text-align:center; width:7.5rem; }
+table.layers .name { font-weight:var(--hdx-fw-medium); overflow-wrap:anywhere; }
+table.layers .where, table.layers .facts { font-size:var(--hdx-fs-xs); color:var(--hdx-neutral-7); overflow-wrap:anywhere; }
+table.layers tr.quiet td { color:var(--hdx-neutral-7); }
+table.layers input[type=radio] { width:1.1rem; height:1.1rem; margin:0; accent-color:var(--hdx-primary-5); }
+label.pick { display:flex; gap:var(--hdx-space-2); align-items:baseline; font-weight:var(--hdx-fw-regular); margin:0 0 var(--hdx-space-1); }
+label.pick input { flex:none; }
+.inline { display:flex; flex-wrap:wrap; align-items:center; gap:var(--hdx-space-2); margin:var(--hdx-space-4) 0 0; }
+.inline label { margin:0; } .inline select { width:auto; margin:0; }
+.inline[hidden] { display:none; } /* .inline sets a display, which would show a hidden box */
+.msg { margin:var(--hdx-space-3) 0 0; font-size:var(--hdx-fs-s); }
+.msg.ok { color:var(--hdx-success-8); } .msg.warn { color:var(--hdx-warning-8); } .msg.bad { color:var(--hdx-error-7); }
+.empty { border:1px dashed var(--hdx-neutral-3); border-radius:var(--hdx-radius-sm); padding:var(--hdx-space-5); color:var(--hdx-neutral-8); margin:0 0 var(--hdx-space-4); }
+.empty p:last-child { margin:0; }
+.actions { display:flex; gap:var(--hdx-space-3); align-items:center; flex-wrap:wrap; margin:var(--hdx-space-5) 0 0; }
+.actions .btn { margin:0; }
+</style>
+</head><body><div class="brandbar"><div class="brandbar-inner"><img src="/form-spike/hdx_logo.svg" alt="HDX, the Humanitarian Data Exchange" width="72" height="24"></div></div>
+<div class="wrap">
+<header class="hero"><p class="eyebrow">Centre for Humanitarian Data · Data Science · proof of concept</p>
+<h1>Add data from HDX</h1>
+<p>Choose one of your organisation's datasets on HDX, then say which layer holds the damage and which one the area that was analysed.</p></header>
+<main>
+<div id="session" class="auth">checking for a session …</div>
+<p class="topnav"><a href="/form-spike/dashboard.html">← Your organisation</a></p>
+
+<div id="body" hidden>
+<h2>1. Choose a dataset</h2>
+<p class="help" id="asof"></p>
+<div id="datasets"></div>
+<p class="help" id="other"></p>
+
+<div id="step2" hidden>
+<h2>2. Choose the layers</h2>
+<p class="help" id="reading" aria-live="polite"></p>
+<table class="layers">
+<thead><tr><th>Layer</th><th>What it holds</th><th class="pick">Damage</th><th class="pick">Analysed area</th></tr></thead>
+<tbody id="layers"></tbody>
+</table>
+<label class="pick"><input type="radio" name="area" value="rows"><span>No area layer. The damage layer lists every building analysed, damaged or not.</span></label>
+<label class="pick"><input type="radio" name="area" value="not_stated"><span>No area layer, and the buildings analysed are not known. The map then shows a count of damaged buildings and no rate.</span></label>
+<div class="inline" id="eventbox" hidden><label for="event">Event</label><select id="event"></select></div>
+<div id="msg" aria-live="polite"></div>
+<div class="actions"><button class="btn" id="go" type="button">Continue</button><span class="muted">Next: how to read the damage layer.</span></div>
+</div>
+</div>
+</main></div>
+<script>
+// Everything that comes from a provider's file or from HDX goes on this page as text, never as
+// markup: h() turns strings into text nodes, and nothing here uses innerHTML.
+const $ = (id) => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === false || value == null) continue;
+    if (key === "class") el.className = value; else el.setAttribute(key, value);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid);
+  return el;
+}
+async function api(path) {
+  const response = await fetch(path, { cache: "no-store" });
+  const text = await response.text();
+  let value;
+  try { value = JSON.parse(text); } catch { value = null; }
+  if (!response.ok || value === null) {
+    const error = new Error((value && value.message) || `HTTP ${response.status}: ${text.slice(0, 160) || "an empty answer"}`);
+    error.status = response.status;
+    throw error;
+  }
+  return value;
+}
+const say = (kind, text) => $("msg").replaceChildren(h("p", { class: `msg ${kind}` }, text));
+const when = (iso) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+const count = (n) => n.toLocaleString("en-GB");
+function size(bytes) {
+  if (bytes == null) return "size not stated";
+  return bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} kB` : `${(bytes / 1e6).toFixed(1)} MB`;
+}
+// HDX writes a dataset's period as "[2026-06-24T00:00:00 TO 2026-06-27T23:59:59]".
+function period(text) {
+  const m = /^\[(\d{4}-\d{2}-\d{2})\S* TO (?:(\d{4}-\d{2}-\d{2})\S*|\*)\]$/.exec(text || "");
+  if (!m) return text || "period not stated";
+  return !m[2] ? `from ${m[1]}` : m[1] === m[2] ? m[1] : `${m[1]} to ${m[2]}`;
+}
+const KIND = { building_polygons: "building polygons", points: "points", cells: "grid cells", areas: "large areas", table: "rows of a table", raster: "a raster image", other: "shapes of several kinds" };
+
+// ---- reading the layers. Each file is asked for once; one request at a time, because the
+// reader takes one file at a time. `LISTED` holds, per file id, what came back.
+const LISTED = new Map(); // id -> { state, listing?, why? }
+const WAITING = []; // files still to ask for, in order
+let asking = false, DATA = null, CHOSEN = null;
+const TRIES = 20, PAUSE_MS = 3000; // a file being read is asked about again, for about a minute
+
+async function ask(file) {
+  for (let i = 0; i < TRIES; i++) {
+    let got;
+    try { got = await api(`/api/layers?resource=${file.id}`); }
+    catch (e) { return { state: "failed", why: e.message }; }
+    if (got.state !== "reading" && got.state !== "wanted") return got;
+    LISTED.set(file.id, got); show();
+    if (got.state === "wanted") return got; // read by the next scheduled run: minutes, not seconds
+    await new Promise((done) => setTimeout(done, PAUSE_MS));
+  }
+  return { state: "failed", why: "it is taking longer than a minute" };
+}
+async function work() {
+  if (asking) return;
+  asking = true;
+  while (WAITING.length) {
+    const file = WAITING.shift();
+    LISTED.set(file.id, { state: "reading" }); show();
+    LISTED.set(file.id, await ask(file)); show();
+  }
+  asking = false;
+}
+// Ask for a dataset's files next. The chosen dataset goes to the front of the line.
+function queue(dataset, first) {
+  const files = dataset.files.filter((f) => f.can_be_listed && !LISTED.has(f.id));
+  for (const file of files) { const at = WAITING.indexOf(file); if (at !== -1) WAITING.splice(at, 1); }
+  if (first) WAITING.unshift(...files); else WAITING.push(...files);
+  work();
+}
+
+// ---- step 1: the datasets
+function showDatasets() {
+  const d = DATA;
+  const events = d.asked_for.map((e) => e.name).join(", ");
+  $("asof").textContent = `${d.hdx_organisation} on HDX, for ${events || "no open event"}, as read ${when(d.fetched_at)}. A dataset published in the last few minutes appears after the next reading.`;
+  $("other").replaceChildren("Not here? ", h("a", { href: "/form-spike/submit.html" }, "Give the link to your file instead"), ".");
+  if (!d.datasets.length) {
+    return $("datasets").replaceChildren(h("div", { class: "empty" },
+      h("p", null, d.asked_for.length ? `HDX lists no dataset of your organisation for ${events}.` : "No event takes deliveries at the moment.")));
+  }
+  $("datasets").replaceChildren(...d.datasets.map((ds) => {
+    const data = ds.files.filter((f) => f.can_be_listed).length;
+    const button = h("button", { class: "btn btn-2", type: "button" }, "Choose");
+    button.addEventListener("click", () => choose(ds));
+    return h("div", { class: `card dataset${CHOSEN === ds ? " chosen" : ""}`, "data-id": ds.id },
+      h("div", null, h("h3", null, ds.title || ds.name),
+        h("p", { class: "meta" }, `${period(ds.period)} · ${ds.countries.join(", ") || "country not stated"} · ${data} data file${data === 1 ? "" : "s"} · `,
+          h("a", { href: `https://data.humdata.org/dataset/${ds.name}`, target: "_blank", rel: "noopener" }, "on HDX"))),
+      button);
+  }));
+}
+function choose(ds) {
+  CHOSEN = ds;
+  for (const card of document.querySelectorAll(".dataset")) {
+    const chosen = card.getAttribute("data-id") === ds.id;
+    card.classList.toggle("chosen", chosen);
+    card.querySelector("button").textContent = chosen ? "Chosen" : "Choose";
+  }
+  $("event").replaceChildren(...ds.events.map((e) => h("option", { value: e.id }, e.name)));
+  $("eventbox").hidden = ds.events.length < 2;
+  for (const radio of document.querySelectorAll('input[name="area"]')) radio.checked = false;
+  $("msg").replaceChildren();
+  $("step2").hidden = false;
+  queue(ds, true);
+  show();
+  $("step2").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---- step 2: the layers of the chosen dataset. A choice is a file and one of its layers.
+const pickValue = (file, i) => `${file.id}#${i}`;
+function layerRow(file, layer, i, kept, several) {
+  const value = pickValue(file, i);
+  // Where in the file the layer sits, when that says more than the file's own name does: a
+  // member of a zip, or one layer of several. A file's only layer is usually named as the file is.
+  const stem = file.name.replace(/\.[^.]+$/, "");
+  const inside = [layer.member, layer.member || several || layer.name !== stem ? layer.name : null].filter(Boolean).join(" › ");
+  const kinds = Object.entries(layer.geometry || {});
+  const shapes = kinds.length > 1 ? kinds.map(([kind, n]) => `${count(n)} ${kind}`).join(", ") : "";
+  const columns = layer.columns.map((c) => c.name);
+  const radio = (name) => h("input", { type: "radio", name, value, "aria-label": `${name === "damage" ? "Damage" : "Analysed area"}: ${file.name}, ${layer.name}`, checked: kept[name] === value ? "" : null });
+  return h("tr", null,
+    h("td", null, h("div", { class: "name" }, file.name), h("div", { class: "where" }, inside)),
+    h("td", null, h("div", null, `${count(layer.rows)} ${layer.rows === 1 ? "row" : "rows"} · ${KIND[layer.kind] || layer.kind}${shapes ? ` (${shapes})` : ""}`),
+      h("div", { class: "facts" }, columns.length ? `Columns: ${columns.slice(0, 8).join(", ")}${columns.length > 8 ? `, and ${columns.length - 8} more` : ""}` : "No columns")),
+    h("td", { class: "pick" }, layer.kind === "raster" ? "" : radio("damage")),
+    h("td", { class: "pick" }, layer.kind === "raster" ? "" : radio("area")));
+}
+function quietRow(file, text, again) {
+  const cell = h("td", { colspan: "3" }, text);
+  if (again) {
+    const button = h("button", { class: "btn btn-2", type: "button", style: "margin-left:var(--hdx-space-3);height:1.75rem" }, "Try again");
+    button.addEventListener("click", () => { LISTED.delete(file.id); queue(CHOSEN, true); show(); });
+    cell.append(button);
+  }
+  return h("tr", { class: "quiet" }, h("td", null, h("div", { class: "name" }, file.name), h("div", { class: "where" }, size(file.bytes))), cell);
+}
+function show() {
+  if (!CHOSEN) return;
+  const kept = { damage: picked("damage"), area: picked("area") };
+  const rows = [];
+  let pending = 0;
+  // the files whose layers can be listed first, then the others (a picture, a document)
+  for (const file of [...CHOSEN.files].sort((a, b) => Number(b.can_be_listed) - Number(a.can_be_listed))) {
+    if (!file.can_be_listed) { rows.push(quietRow(file, "Not a data file whose layers can be listed.")); continue; }
+    const got = LISTED.get(file.id);
+    if (!got || got.state === "reading") { pending++; rows.push(quietRow(file, "Reading the file …")); }
+    else if (got.state === "wanted") rows.push(quietRow(file, "Not read yet. It is read within about ten minutes: come back to this page then, or give its link on the form."));
+    else if (got.state === "cannot") rows.push(quietRow(file, got.why));
+    else if (got.state === "failed") rows.push(quietRow(file, "We could not read this file just now. That is a problem on our side.", true));
+    else if (got.listing.refused) rows.push(quietRow(file, `Could not be read: ${got.listing.refused.reason}`));
+    else got.listing.layers.forEach((layer, i, all) => rows.push(layerRow(file, layer, i, kept, all.length > 1)));
+  }
+  $("layers").replaceChildren(...rows);
+  const other = document.querySelector(`input[name="area"][value="${kept.area}"]`);
+  if (other) other.checked = true;
+  $("reading").textContent = pending ? `Reading ${pending} file${pending === 1 ? "" : "s"}. This takes a few seconds each.` : "";
+}
+const picked = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value || "";
+// The file and layer a choice names, or null for a choice that is not a layer.
+function layerOf(value) {
+  const [id, i] = value.split("#");
+  const file = CHOSEN.files.find((f) => f.id === id), got = LISTED.get(id);
+  return file && got && got.listing && got.listing.layers[Number(i)] ? { file, layer: got.listing.layers[Number(i)], layers: got.listing.layers.length } : null;
+}
+$("layers").addEventListener("change", () => $("msg").replaceChildren());
+$("go").addEventListener("click", () => {
+  const damage = picked("damage") ? layerOf(picked("damage")) : null;
+  if (!damage) return say("warn", "Choose the layer that holds the damage.");
+  const area = picked("area");
+  if (!area) return say("warn", "Choose the layer that holds the analysed area, or one of the two answers under the table.");
+  if (area === picked("damage")) return say("warn", "The damage and the analysed area cannot be the same layer. If the damage layer lists every building analysed, choose that answer under the table.");
+  const areaLayer = area.includes("#") ? layerOf(area) : null;
+  const next = new URLSearchParams({ link: damage.file.link, event: $("event").value, analysed: areaLayer ? "area" : area });
+  // A file that holds several layers: the form is told which one was picked, by its name and, in
+  // a zip, by the file it is in. A file's only layer needs no saying.
+  const tell = (pick, layer, member) => {
+    if (pick.layers < 2) return;
+    next.set(layer, pick.layer.name);
+    if (pick.layer.member) next.set(member, pick.layer.member);
+  };
+  tell(damage, "layer", "member");
+  if (areaLayer) { next.set("area", areaLayer.file.link); tell(areaLayer, "area_layer", "area_member"); }
+  location.assign(`/form-spike/submit.html?${next}`);
+});
+
+async function start() {
+  const box = (chip, kind, ...rest) => $("session").replaceChildren(h("span", { class: `chip ${kind}` }, chip), " ", ...rest);
+  let s;
+  try { s = await api("/api/session"); }
+  catch (e) { return box("session check failed", "chip-warn", `${e.message}. This is a server problem, not a missing sign-in.`); }
+  if (!s.email) return location.replace("/form-spike/providers.html?signin=1");
+  if (s.org_error) return box("registry unreachable", "chip-warn", `Signed in as ${s.email}, but the organisation could not be looked up: ${s.org_error}.`);
+  if (!s.org) return location.replace("/form-spike/providers.html?signin=1");
+  box("signed in", "chip-ok", h("b", null, s.email), ` · adding data for ${s.org.name} · `, h("a", { href: "/api/logout" }, "sign out"));
+  const giveLink = h("a", { class: "btn", href: "/form-spike/submit.html" }, "Give the link to your file");
+  try { DATA = await api("/api/hdx-data"); }
+  catch (e) { return $("session").after(h("div", { class: "empty" }, h("p", { class: "msg bad" }, `Your organisation's datasets could not be loaded (${e.message}). This is a problem on our side.`), h("p", null, giveLink))); }
+  if (!DATA.linked) return $("session").after(h("div", { class: "empty" }, h("p", null, "Your organisation's datasets are not read from HDX. Give the link to your file on HDX instead."), h("p", null, giveLink)));
+  if (!DATA.copied) return $("session").after(h("div", { class: "empty" }, h("p", null, "Your organisation's datasets on HDX have not been read yet. They are read every few minutes. Until then, give the link to your file."), h("p", null, giveLink)));
+  $("body").hidden = false;
+  showDatasets();
+  // The layers are asked for now, before a dataset is chosen: reading a file takes a few seconds,
+  // and this way most of them are read by the time one is needed.
+  for (const ds of DATA.datasets) queue(ds, false);
+}
+start();
+</script>
+</body></html>

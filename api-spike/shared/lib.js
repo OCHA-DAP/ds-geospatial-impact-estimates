@@ -101,19 +101,110 @@ function orgRel(slug) { return `${ORG_PREFIX}/${slug}.json`; }
 // after a removal does not sign anyone in).
 // Records written before members existed (2026-11-23 afternoon) carry only `contact`; they read
 // as an organisation whose sole member is that contact. Writers normalise before saving.
+// An organisation linked to HDX has no members here, whatever its record lists: its members
+// come from HDX (ADR-0061), and anyone it listed before it was linked is neither counted nor shown.
 function membersOf(rec) {
   if (!rec) return [];
+  if (hdxLink(rec) !== null) return [];
   if (Array.isArray(rec.members)) return rec.members;
   return rec.contact ? [{ email: String(rec.contact).toLowerCase(), name: rec.contact_name || "", added_at: rec.registered_at || null, added_by: "registration" }] : [];
 }
 function memberOf(rec, email) {
   return membersOf(rec).some((m) => String(m.email).toLowerCase() === email.toLowerCase());
 }
+// Membership through HDX (ADR-0061). For an organisation on our list, HDX says who belongs to it.
+// This API holds no HDX key and never talks to HDX. It reads two kinds of record from the
+// registry folder, and writes neither:
+//   _hdx_organisations.json      { organisations: [key, ...] }: our list of provider
+//                                organisations, edited by the operator
+//   _hdx_members/<key>.json      { organisation, hdx_organisation, source, fetched_at,
+//                                fingerprints: [...] }: our copy of that organisation's members,
+//                                made by pipelines/hdx_members.py
+// A fingerprint is HDX's `email_hash`: MD5 of the address, trimmed and lower-cased. The copy holds
+// nothing else about anyone. Neither a fingerprint nor an address is ever put in an error or a
+// log line here: an error names the record and what is wrong with it.
+const HDX_LIST_REL = "_hdx_organisations.json";
+const HDX_MEMBERS_PREFIX = "_hdx_members";
+const HDX_SOURCES = ["fixture", "hdx-dev", "hdx-prod"]; // made-up members, HDX's development copy, HDX itself
+const MAX_HDX_MEMBERS = 2000;
+const FINGERPRINT = /^[0-9a-f]{32}$/;
+const HDX_NAME = /^[a-z0-9][a-z0-9_-]{1,99}$/; // an organisation's name (its id) on HDX
+const MOMENT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+function fingerprint(email) { return crypto.createHash("md5").update(String(email).trim().toLowerCase()).digest("hex"); }
+function hdxMembersRel(slug) { return `${HDX_MEMBERS_PREFIX}/${slug}.json`; }
+// The HDX organisation a record is linked to, or null for an organisation whose members are in
+// the registry. A record that carries `hdx` at all is linked: one whose link is malformed throws,
+// and is never read as an ordinary organisation that anyone may ask to join.
+function hdxLink(rec) {
+  if (!rec || rec.hdx === undefined) return null;
+  if (!rec.hdx || typeof rec.hdx !== "object" || typeof rec.hdx.organisation !== "string" || !HDX_NAME.test(rec.hdx.organisation)) {
+    throw new Error(`the record of ${rec.organisation ? rec.organisation.slug : "an organisation"} is malformed: "hdx" must be { organisation: <its name on HDX> }`);
+  }
+  return rec.hdx.organisation;
+}
+// Our list of provider organisations. No file means none is listed: a state, not an error. A
+// file that does not have the expected shape throws, so a broken list never reads as "none".
+async function hdxOrganisations() {
+  const d = await getJson(HDX_LIST_REL);
+  if (d === null) return [];
+  const list = d && !Array.isArray(d) ? d.organisations : null;
+  if (!Array.isArray(list) || list.some((k) => typeof k !== "string" || !SLUG.test(k)) || new Set(list).size !== list.length) {
+    throw new Error(`${HDX_LIST_REL} is malformed: expected { "organisations": [key, ...] }, each an organisation's key, listed once`);
+  }
+  return list;
+}
+// Our copy of a listed organisation's members. A listed organisation with no copy, or with one
+// that is not shaped like a copy, throws: it is never read as an organisation with no members.
+async function hdxMembers(slug) {
+  const rel = hdxMembersRel(slug);
+  const c = await getJson(rel);
+  if (c === null) throw new Error(`${rel} is missing: ${slug} is on the list of provider organisations, but no copy of its members has been made`);
+  const bad = (why) => new Error(`${rel} is malformed: ${why}`);
+  if (!c || typeof c !== "object" || Array.isArray(c)) throw bad("it is not a record");
+  if (c.organisation !== slug) throw bad(`it is not the copy for ${slug}`);
+  if (typeof c.hdx_organisation !== "string" || !HDX_NAME.test(c.hdx_organisation)) throw bad("hdx_organisation is not an organisation's name on HDX");
+  if (!HDX_SOURCES.includes(c.source)) throw bad(`source must be one of: ${HDX_SOURCES.join(", ")}`);
+  if (typeof c.fetched_at !== "string" || !MOMENT.test(c.fetched_at)) throw bad("fetched_at must be a moment like 2026-12-23T10:00:00Z");
+  if (!Array.isArray(c.fingerprints) || c.fingerprints.length > MAX_HDX_MEMBERS) throw bad(`fingerprints must be a list of at most ${MAX_HDX_MEMBERS}`);
+  const odd = c.fingerprints.findIndex((f) => typeof f !== "string" || !FINGERPRINT.test(f));
+  if (odd !== -1) throw bad(`fingerprint ${odd + 1} of ${c.fingerprints.length} is not 32 lower-case hex characters`);
+  return c;
+}
+// The listed organisation HDX has this address in: { rec, copy }, or null when it is in none.
+// An address belongs to one organisation, so one that HDX has in two listed organisations throws
+// (`code: "hdx_several"`). The error's words name no organisation, because they can reach a
+// browser; `organisations` holds their keys for the log. The organisation's record must be linked to the same HDX organisation
+// its copy was made from: a copy fetched for the wrong organisation lets nobody in.
+async function hdxOrganisationFor(email) {
+  const listed = await hdxOrganisations();
+  if (!listed.length) return null;
+  const print = fingerprint(email);
+  const found = (await Promise.all(listed.map(hdxMembers))).filter((c) => c.fingerprints.includes(print));
+  if (!found.length) return null;
+  if (found.length > 1) {
+    const e = new Error(`an address is a member of ${found.length} listed organisations on HDX, and an address belongs to one`);
+    e.code = "hdx_several";
+    e.organisations = found.map((c) => c.organisation);
+    throw e;
+  }
+  const copy = found[0];
+  const rec = await getJson(orgRel(copy.organisation));
+  if (!rec || !rec.organisation || rec.organisation.slug !== copy.organisation || hdxLink(rec) !== copy.hdx_organisation) {
+    throw new Error(`registry inconsistent: ${copy.organisation} is on the list of provider organisations, but its record is missing or is not linked to the HDX organisation its copy of members was made from`);
+  }
+  return { rec, copy };
+}
+// HDX decides first. An address HDX has in a listed organisation belongs to that organisation,
+// whatever the registry says: registering it into another organisation moves nobody. And a listed
+// organisation's members come from HDX only, so an entry in its own record lets nobody in.
 async function registryFor(email) {
+  const viaHdx = await hdxOrganisationFor(email);
+  if (viaHdx) return viaHdx.rec;
   const idx = await getJson(contactRel(email));
   if (!idx || !SLUG.test(idx.slug || "")) return null;
   const rec = await getJson(orgRel(idx.slug));
   if (!rec) throw new Error(`registry inconsistent: contact index points at ${idx.slug} but that organisation record is missing`);
+  if (hdxLink(rec) !== null) return null;
   return memberOf(rec, email) ? rec : null;
 }
 // One member's record (name etc.) from an organisation record.
@@ -334,5 +425,6 @@ module.exports = { LINK_TTL_S, SESSION_TTL_S, BLOB_REL, ORG_PREFIX, CONTACT_PREF
   findSubscriber, ensureSubscriber, registryFor, membersOf, memberOf, memberEntry, removedOf, wasMember, stillWaiting, maskEmail, contactRel, orgRel, sendLink, sendNote, escHtml, linkFor, putJson, getJson, listBlobs,
   REVIEW_PREFIX, REVIEWERS_REL, REVIEW_STATUSES, DELIVERY_REL, getJsonWithEtag, putJsonIf, reviewers, isReviewer, reviewRel, reviewState,
   JOIN_PREFIX, MAX_WAITING, joinRel, joinRequests,
+  HDX_LIST_REL, HDX_MEMBERS_PREFIX, fingerprint, hdxLink, hdxOrganisations, hdxMembers, hdxOrganisationFor,
   STATE_PREFIX, stateRel, processingState,
   sessionFrom, setCookie, origin, json, throttled, clientIp, guarded };

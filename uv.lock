@@ -893,6 +893,7 @@ etl = [
 ]
 job = [
     { name = "azure-storage-blob" },
+    { name = "pycountry" },
 ]
 paper = [
     { name = "contextily" },
@@ -945,7 +946,10 @@ etl = [
     { name = "ocha-stratus", specifier = ">=0.1.7" },
     { name = "platformdirs", specifier = ">=4.0" },
 ]
-job = [{ name = "azure-storage-blob", specifier = ">=12.19" }]
+job = [
+    { name = "azure-storage-blob", specifier = ">=12.19" },
+    { name = "pycountry", specifier = ">=24.6" },
+]
 paper = [
     { name = "contextily", specifier = ">=1.7.1" },
     { name = "cryptography", specifier = ">=49.0.0" },

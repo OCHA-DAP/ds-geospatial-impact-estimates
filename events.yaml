@@ -7,6 +7,9 @@
 # bbox is the viewer fly-to hint [west, south, east, north] — tune freely.
 # status: active | closed | rehearsal. A rehearsal event lives on working data only:
 # promote.py never copies it to the published tiers (ADR-0048).
+# When an event is made "active", set the listing job to run every 10 minutes in the same change
+# (the cron line in .github/workflows/listing-job.yml), and back to once a day when the last
+# active event closes. A test fails until the two agree (api-spike/test/listing-schedule.test.js).
 # overture_release: the Overture release the event's reference buildings come from, in
 # quotes. A region added later must come from the same release, so that building ids agree.
 # Overture publishes only its two latest releases (2026-12-09: 2026-10-21.0, 2026-11-18.0).

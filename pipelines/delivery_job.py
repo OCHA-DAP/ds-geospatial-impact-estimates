@@ -69,12 +69,25 @@ def _plan(run: str, worklist: Path, folder: Path | None) -> int:
     return 0
 
 
-def _read(link: str, folder: Path) -> dict:
+# What the reader can be told the provider picked, and pipelines/delivery.py's flag for each.
+PICKED = {
+    "area": "--area",
+    "layer": "--layer",
+    "member": "--member",
+    "area_layer": "--area-layer",
+    "area_member": "--area-member",
+}
+
+
+def _read(link: str, folder: Path, **picked: str) -> dict:
     """One reading, by pipelines/delivery.py, which opens the file in a process of its own with
-    an empty environment. Raises ReadFailed when no reading comes back."""
+    an empty environment. `picked` is what the provider picked of the file, when they picked
+    (gie.delivery.job.picked_in). Raises ReadFailed when no reading comes back."""
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / "reading.json"
     command = [sys.executable, str(DELIVERY), "read", link, "--out", str(out)]
+    for name, value in picked.items():
+        command += [PICKED[name], value]
     environment = {name: os.environ[name] for name in ("PATH", "HOME") if name in os.environ}
     try:
         done = subprocess.run(
@@ -103,7 +116,7 @@ def _check(worklist: Path, out: Path) -> int:
         try:
             result = job.check_one(
                 item,
-                read=lambda link, n=number: _read(link, out / str(n)),
+                read=lambda link, n=number, **picked: _read(link, out / str(n), **picked),
                 build=specification.build,
             )
         except Exception as e:  # noqa: BLE001

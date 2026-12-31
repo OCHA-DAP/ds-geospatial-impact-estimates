@@ -83,41 +83,110 @@ def _area_proposal(candidates: list, skipped: list, where: str, what: str) -> di
     }
 
 
-def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, download) -> dict:
-    """Look beside the product for the file that holds the analysed area."""
-    by_name = [s for s in product.siblings if s.is_upload and proposals.is_area_name(s.name)]
-    tried = facts.VECTOR | facts.PARQUET
-    named = [s for s in by_name if PurePosixPath(s.name).suffix.lower() in tried]
+def _picked(members: tuple[facts.Member, ...], member: str | None, name: str):
+    """The layer at this place in a file (a zip member, or None, and a layer's name), or None."""
+    for found in members:
+        if found.member == member and found.layer.name == name:
+            return found.layer
+    return None
+
+
+def _no_such_layer(pick: tuple[str | None, str]) -> str:
+    return f"the file has no layer named {pick[1]}" + (f" in {pick[0]}" if pick[0] else "")
+
+
+def _candidate(resource_id: str, name: str, size: int, sha256: str, pick) -> dict:
+    found = {"hdx_resource": resource_id, "name": name, "bytes": size, "sha256": sha256}
+    if pick is not None:  # one layer of that file, by its place in it
+        found |= {"member": pick[0], "layer": pick[1]}
+    return found
+
+
+def _analysed(
+    product: hdx.HdxFile,
+    layer: facts.Layer,
+    folder: Path,
+    lookup,
+    download,
+    area: str | None = None,
+    area_pick: tuple[str | None, str] | None = None,
+    own: tuple | None = None,
+) -> dict:
+    """Look for the file that holds the analysed area. ``area`` is the id of the file the
+    provider named as the area, when they named one: it is tried first, whatever it is called,
+    and checked like any other. A name that looks like an area is only what is gone by when
+    nobody said. ``area_pick`` is the layer of that file they picked, as (zip member or None,
+    layer name). The area can be another layer of the delivery's own file: ``own`` is that
+    file's (members, sha256, bytes, the damage layer's place)."""
     candidates, skipped = [], []
+    asked = []
+    if area is not None and area == product.resource_id:
+        members, sha256, size, damage_pick = own
+        if area_pick is None:
+            reason = (
+                "the area was said to be in the delivery's own file, without saying which of "
+                "its layers"
+            )
+        elif area_pick == damage_pick:
+            reason = "the area cannot be the damage layer itself"
+        else:
+            found = _picked(members, *area_pick)
+            reason = _no_such_layer(area_pick) if found is None else _not_the_area((found,), layer)
+        if reason:
+            skipped.append({"name": product.name, "reason": reason})
+        else:
+            candidates.append(
+                _candidate(product.resource_id, product.name, size, sha256, area_pick)
+            )
+    elif area is not None:
+        asked = [s for s in product.siblings if s.is_upload and s.resource_id == area]
+        if not asked:
+            reason = "the area file that was named is not a file of this dataset"
+            skipped.append({"name": area, "reason": reason})
+    by_name = asked + [
+        s
+        for s in product.siblings
+        if s.is_upload and proposals.is_area_name(s.name) and s not in asked
+    ]
+    tried = facts.VECTOR | facts.PARQUET
+    # A zip is opened as an area only when the provider named it: by its name alone it is not.
+    named = [
+        s
+        for s in by_name
+        if PurePosixPath(s.name).suffix.lower() in tried | ({".zip"} if s in asked else set())
+    ]
     for sibling in by_name:  # "did not look" must never read as "found none"
         if sibling not in named:
             suffix = PurePosixPath(sibling.name).suffix.lower() or "file without an extension"
             skipped.append({"name": sibling.name, "reason": f"not tried: a {suffix} file"})
     for sibling in named[:AREA_FILES_TRIED]:
+        pick = area_pick if sibling in asked else None
         try:
             file = lookup(product.dataset_id, sibling.resource_id)
             # one folder per file id: two files of a dataset can share a name
             path, sha256, size = download(file, folder / sibling.resource_id)
-            layers = facts.read_file(path)
+            members = facts.members(path)
         except (hdx.HdxError, facts.UnreadableFile) as e:
             skipped.append({"name": sibling.name, "reason": str(e)})
             continue
-        why_not = _not_the_area(layers, layer)
+        if pick is None:
+            why_not = _not_the_area(tuple(m.layer for m in members), layer)
+        else:
+            found = _picked(members, *pick)
+            why_not = _no_such_layer(pick) if found is None else _not_the_area((found,), layer)
         if why_not:
             skipped.append({"name": sibling.name, "reason": why_not})
         else:
-            candidates.append(
-                {
-                    "hdx_resource": sibling.resource_id,
-                    "name": sibling.name,
-                    "bytes": size,
-                    "sha256": sha256,
-                }
-            )
+            candidates.append(_candidate(sibling.resource_id, sibling.name, size, sha256, pick))
     for sibling in named[AREA_FILES_TRIED:]:
         reason = f"not tried: only the first {AREA_FILES_TRIED} such files are"
         skipped.append({"name": sibling.name, "reason": reason})
-    what = "is named like an analysed area, holds a few large areas and covers this file"
+    how = (
+        "is named like an analysed area"
+        if area is None
+        else "was named as the area, or is named like one"
+    )
+    what = f"{how}, holds a few large areas and covers this file"
     return _area_proposal(candidates, skipped, "beside this one", what)
 
 
@@ -148,10 +217,24 @@ def read(
     link: str,
     *,
     events: dict[str, Event] | None = None,
+    area: str | None = None,
+    layer: str | None = None,
+    member: str | None = None,
+    area_layer: str | None = None,
+    area_member: str | None = None,
     lookup=hdx.lookup,
     download=hdx.download,
 ) -> dict:
-    """The reading of the HDX file this link points at. Downloads are removed before it returns."""
+    """The reading of the HDX file this link points at. Downloads are removed before it returns.
+
+    What the provider picked, when they picked from the file's listing:
+    ``layer``, ``member``   the layer that holds the damage: its name and, in a zip, the member
+                            it is in. The reading is then of that layer alone, and a file that
+                            holds several layers is not refused for it.
+    ``area``                the id of the file that holds the analysed area: a file of the same
+                            dataset, read as a possible area whatever it is called. It can be
+                            the delivery's own file.
+    ``area_layer``, ``area_member``   the layer of that file that is the area."""
     events = load_events() if events is None else events
     reading: dict = {
         "version": READING_VERSION,
@@ -198,17 +281,35 @@ def read(
             return refused(str(e), "hdx")
         reading["file"].update(bytes=size, sha256=sha256)
         try:
-            layers = facts.read_file(path)
+            members = facts.members(path)
         except facts.UnreadableFile as e:
             return refused(str(e), "file")
-        reading["layers"] = [asdict(layer) for layer in layers]
+        layers = tuple(m.layer for m in members)
+        reading["layers"] = [asdict(found) for found in layers]
+        if layer is not None:  # the provider picked one layer: the reading is of that layer
+            chosen = _picked(members, member, layer)
+            if chosen is None:
+                return refused(_no_such_layer((member, layer)), "layer")
+            layers = (chosen,)
+            reading["layers"] = [asdict(chosen)]
+            reading["file"].update(member=member, layer=layer)
         no = proposals.refusal(layers)
         if no:
             return refused(*no)
-        layer = layers[0]
-        reading["proposals"] = _propose(
-            layer, events, _analysed(product, layer, folder, lookup, download)
+        damage = layers[0]
+        damage_pick = (members[0].member if layer is None else member, damage.name)
+        area_pick = None if area_layer is None else (area_member, area_layer)
+        found = _analysed(
+            product,
+            damage,
+            folder,
+            lookup,
+            download,
+            area,
+            area_pick,
+            (members, sha256, size, damage_pick),
         )
+        reading["proposals"] = _propose(damage, events, found)
     return _plain(reading)
 
 

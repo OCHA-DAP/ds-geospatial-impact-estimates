@@ -212,3 +212,63 @@ def test_plan_counts_what_it_left_out_and_never_names_it(cli, folder, capsys):
     assert "1 correction that names no usable delivery, stated as an error" in printed.out
     for name in ("sample_institute", "example_lab", "another organisation"):
         assert name not in printed.out + printed.err
+
+
+def test_check_tells_the_reader_which_area_file_the_provider_named(
+    cli, folder, monkeypatch, capsys
+):
+    area = "0000aaaa-0000-4000-8000-000000000002"
+    registry = FolderRegistry(folder / "registry")
+    record = registry.get(FIRST)
+    record["form"]["answers"]["analysed"] = {"mode": "area_file", "hdx_resource": area}
+    registry.put(FIRST, record)
+    worklist = folder / "worklist.json"
+    cli.main(
+        ["plan", "--run", "r1", "--worklist", str(worklist), "--folder", str(folder / "registry")]
+    )
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(READING))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    assert cli.main(["check", "--worklist", str(worklist), "--out", str(folder / "results")]) == 0
+    assert calls[0][calls[0].index("--area") + 1] == area
+
+
+def test_check_tells_the_reader_which_layers_the_provider_picked(cli, folder, monkeypatch):
+    rid = "0000aaaa-0000-4000-8000-000000000002"
+    registry = FolderRegistry(folder / "registry")
+    record = registry.get(FIRST)
+    record["form"]["answers"]["layer"] = {"member": "shapes/b.shp", "name": "b"}
+    record["form"]["answers"]["analysed"] = {
+        "mode": "area_file",
+        "hdx_resource": rid,
+        "member": None,
+        "layer": "aoi",
+    }
+    registry.put(FIRST, record)
+    worklist = folder / "worklist.json"
+    cli.main(
+        ["plan", "--run", "r1", "--worklist", str(worklist), "--folder", str(folder / "registry")]
+    )
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(READING))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(cli.subprocess, "run", run)
+    assert cli.main(["check", "--worklist", str(worklist), "--out", str(folder / "results")]) == 0
+    cmd = calls[0]
+    for flag, value in (
+        ("--layer", "b"),
+        ("--member", "shapes/b.shp"),
+        ("--area", rid),
+        ("--area-layer", "aoi"),
+    ):
+        assert cmd[cmd.index(flag) + 1] == value
+    assert "--area-member" not in cmd  # not in a zip: nothing is passed for it

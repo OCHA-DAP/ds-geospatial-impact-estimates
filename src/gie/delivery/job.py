@@ -184,12 +184,36 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
     return worklist
 
 
+def picked_in(answers: object) -> dict[str, str]:
+    """What the answers name of the file, for the reader: the layer that holds the damage
+    (``layer`` and, in a zip, ``member``), the file that holds the analysed area (``area``) and
+    its layer (``area_layer``, ``area_member``). The reader is told, so that it reads what the
+    provider picked and does not go by what files are called or by which layer comes first.
+    Only text is passed on, and only what was named."""
+    if not isinstance(answers, dict):
+        return {}
+    picked: dict[str, object] = {}
+    layer = answers.get("layer")
+    if isinstance(layer, dict):
+        picked |= {"layer": layer.get("name"), "member": layer.get("member")}
+    analysed = answers.get("analysed")
+    if isinstance(analysed, dict) and analysed.get("mode") == "area_file":
+        picked |= {
+            "area": analysed.get("hdx_resource"),
+            "area_layer": analysed.get("layer"),
+            "area_member": analysed.get("member"),
+        }
+    return {key: value for key, value in picked.items() if isinstance(value, str) and value}
+
+
 def check_one(item: dict, *, read, build) -> dict:
-    """What one delivery's file says about its answers. ``read(link)`` returns a reading or
-    raises ReadFailed; ``build(reading, answers)`` returns a specification or raises
+    """What one delivery's file says about its answers. ``read(link, **picked)`` returns a
+    reading or raises ReadFailed, where ``picked`` is what the answers name of ``area``,
+    ``layer``, ``member``, ``area_layer`` and ``area_member`` (see ``picked_in``);
+    ``build(reading, answers)`` returns a specification or raises
     SpecificationError (gie.delivery.specification.build). This holds no key and no path."""
     try:
-        reading = read(item["link"])
+        reading = read(item["link"], **picked_in(item.get("answers")))
     except ReadFailed as e:
         return {"outcome": "error", "reason": str(e)}
     if reading.get("version") != specification.READING_VERSION:
