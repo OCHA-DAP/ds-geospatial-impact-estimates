@@ -1,0 +1,101 @@
+# The listing job: lists the layers of our provider organisations' HDX files ahead of time, so
+# that a provider who comes to pick a layer finds the list already there. Only for datasets in
+# the country of an event that takes deliveries, dated from its start to a year after.
+# The commands are in pipelines/listing_job.py; the rules in src/gie/delivery/listing_job.py.
+#
+# Three jobs. What each may hold is the point of the split, as in delivery-job.yml:
+#   plan    the registry folder's key. It asks HDX's public search and opens no provider's file.
+#   read    NO secret. It downloads providers' files from HDX and opens them.
+#   record  the registry folder's key. It opens no provider's file: it stores what read made.
+#
+# This repository is public. So is this log, and so are the files passed between the jobs (to
+# any signed-in GitHub user, for the one day they are kept). They hold numbers, HDX links,
+# outcomes, and what was read from public files. They never hold our own key for an
+# organisation, a name or an address. The links are to public datasets, and HDX shows who
+# published each: so which organisations' files are read can be worked out from them.
+#
+# Every 10 minutes, and by hand. GitHub's shortest schedule is every 5 minutes, and it starts
+# scheduled runs late when busy. A run that finds nothing new ends after plan and leaves no
+# record of itself. With the one event open on 2026-12-31 a first run reads 10 files, 25 MB.
+# Never add a pull_request trigger here: a job that holds a key must not run a branch's code.
+name: Listing job
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/10 * * * *"
+
+# One run at a time. plan relies on it: a file it finds "reading" was left by a run that died.
+concurrency:
+  group: listing-job
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The storage account's name without its stage. Not a secret: api-spike/shared/lib.js has it.
+  GIE_BLOB_ACCOUNT_PREFIX: imb0chd0
+  # The same for every attempt of a run, so that a re-run of record finds what plan took.
+  RUN: ${{ github.run_id }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      taken: ${{ steps.plan.outputs.taken }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Ask HDX what our provider organisations hold, and take the files with no listing
+        id: plan
+        env:
+          GIE_REGISTRY_SAS: ${{ secrets.SPIKE_BLOB_SAS }}
+        run: |
+          uv run --no-default-groups --group job python pipelines/listing_job.py plan --run "$RUN" --worklist worklist.json
+          echo "taken=$(python3 -c 'import json; print(len(json.load(open("worklist.json"))))')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: worklist
+          path: worklist.json
+          retention-days: 1
+
+  read:
+    needs: plan
+    if: needs.plan.outputs.taken != '0'
+    runs-on: ubuntu-latest
+    # No secret reaches this job, in any step, ever. `read` refuses to start if it finds a
+    # storage key in its environment.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: worklist
+      - name: List each file's layers
+        run: uv run --no-default-groups python pipelines/listing_job.py read --worklist worklist.json --out results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results
+          path: results
+          retention-days: 1
+
+  record:
+    needs: [plan, read]
+    # Also when read failed: every file plan took has to get an outcome, or it would go on
+    # saying that it is being read.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.taken != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Fetch what read made (there is nothing to fetch when read failed)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: results
+          path: results
+      - name: Check the listings and store them
+        env:
+          GIE_REGISTRY_SAS: ${{ secrets.SPIKE_BLOB_SAS }}
+        run: uv run --no-default-groups --group job python pipelines/listing_job.py record --run "$RUN" --results results

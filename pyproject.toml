@@ -43,6 +43,8 @@ api = [
 # opens providers' files runs on the base dependencies alone.
 job = [
     "azure-storage-blob>=12.19",
+    # The listing job's plan part turns an event's country ("VE") into HDX's name for it ("ven").
+    "pycountry>=24.6",
 ]
 # One-time ingestion loaders only (not the runtime query path; see ADR-0003).
 etl = [
