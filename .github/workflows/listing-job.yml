@@ -14,16 +14,22 @@
 # organisation, a name or an address. The links are to public datasets, and HDX shows who
 # published each: so which organisations' files are read can be worked out from them.
 #
-# Every 10 minutes, and by hand. GitHub's shortest schedule is every 5 minutes, and it starts
-# scheduled runs late when busy. A run that finds nothing new ends after plan and leaves no
-# record of itself. With the one event open on 2026-12-31 a first run reads 10 files, 25 MB.
+# How often it runs follows the event registry (events.yaml):
+#   no event is "active"    once a day, at 06:00 UTC. There is little to find, and a file a
+#                           provider needs sooner is read on request (reader-app/).
+#   an event is "active"    every 10 minutes: change the cron line below to "*/10 * * * *" in
+#                           the same change that activates the event, and back when it closes.
+# api-spike/test/listing-schedule.test.js fails until the two agree, and it runs whenever
+# events.yaml changes. It can also be started by hand at any time (workflow_dispatch).
+# GitHub's shortest schedule is every 5 minutes, and it starts scheduled runs late when busy.
+# A run that finds nothing new ends after plan and leaves no record of itself.
 # Never add a pull_request trigger here: a job that holds a key must not run a branch's code.
 name: Listing job
 
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "0 6 * * *"
 
 # One run at a time. plan relies on it: a file it finds "reading" was left by a run that died.
 concurrency:

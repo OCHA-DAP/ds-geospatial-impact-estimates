@@ -175,4 +175,11 @@ isolated, and has a second way to start it that has only been run in a test.
 Not decided here: how a pick of one layer among several is carried into the specification, so
 that a bundled GeoPackage or zip can be a delivery; whether an organisation's last pick is kept
 with its data contract (ADR-0054); where the reader app runs for good (the try-out is on an
-empty app of a shared plan). The job runs every 10 minutes.
+empty app of a shared plan).
+
+How often the job runs follows the event registry (decider, 2026-12-31). While no event is
+`active` it runs once a day: there is little to find, and a file a provider needs sooner is read
+on request. When an event is made `active` it runs every 10 minutes, and goes back to once a day
+when the last active event closes. The schedule is one line in the workflow, changed by hand in
+the change that opens or closes the event. A test of the site (`listing-schedule.test.js`), which
+runs whenever `events.yaml` changes, fails until the two agree.
