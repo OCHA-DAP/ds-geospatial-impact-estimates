@@ -69,12 +69,14 @@ def _plan(run: str, worklist: Path, folder: Path | None) -> int:
     return 0
 
 
-def _read(link: str, folder: Path) -> dict:
+def _read(link: str, folder: Path, area: str | None = None) -> dict:
     """One reading, by pipelines/delivery.py, which opens the file in a process of its own with
-    an empty environment. Raises ReadFailed when no reading comes back."""
+    an empty environment. `area` is the id of the file the provider named as the analysed area,
+    when they named one. Raises ReadFailed when no reading comes back."""
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / "reading.json"
     command = [sys.executable, str(DELIVERY), "read", link, "--out", str(out)]
+    command += [] if area is None else ["--area", area]
     environment = {name: os.environ[name] for name in ("PATH", "HOME") if name in os.environ}
     try:
         done = subprocess.run(
@@ -103,7 +105,7 @@ def _check(worklist: Path, out: Path) -> int:
         try:
             result = job.check_one(
                 item,
-                read=lambda link, n=number: _read(link, out / str(n)),
+                read=lambda link, area=None, n=number: _read(link, out / str(n), area),
                 build=specification.build,
             )
         except Exception as e:  # noqa: BLE001

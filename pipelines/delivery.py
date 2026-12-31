@@ -69,12 +69,17 @@ NEAR_DEGREES = 0.0005  # about 50 m: the buildings around a delivery that it is 
 
 
 def child_command(
-    link: str, out: Path, command: str = "read", max_bytes: int | None = None
+    link: str,
+    out: Path,
+    command: str = "read",
+    max_bytes: int | None = None,
+    area: str | None = None,
 ) -> list[str]:
     """This script again, isolated (-I: no environment variables, no user packages), told to do
     the reading (or, for "layers", the listing) itself and to write it to `out`."""
     script = str(Path(__file__).resolve())
     limit = [] if max_bytes is None else ["--max-bytes", str(max_bytes)]
+    limit += [] if area is None else ["--area", area]
     return [
         sys.executable,
         "-I",
@@ -101,16 +106,20 @@ def _read(
     in_this_process: bool,
     command: str = "read",
     max_bytes: int | None = None,
+    area: str | None = None,
 ) -> int:
     """`read` and `layers`: both go from a link to one result, in a process of its own.
-    `max_bytes` is `layers`' size limit, for a machine with little memory."""
+    `max_bytes` is `layers`' size limit, for a machine with little memory. `area` is `read`'s:
+    the id of the file the provider named as the analysed area."""
     # looked up on each call, so that a test can put a stand-in for either in its place
     do, say, noun = {
         "read": (reading.read, reading.summary, "reading"),
         "layers": (listing.read, listing.summary, "listing"),
     }[command]
     if in_this_process:
-        result = do(link) if max_bytes is None else do(link, max_bytes=max_bytes)
+        more = {} if max_bytes is None else {"max_bytes": max_bytes}
+        more |= {} if area is None else {"area": area}
+        result = do(link, **more)
         if out:
             out.write_text(json.dumps(result, indent=1))
         print(say(result))
@@ -118,7 +127,7 @@ def _read(
     with tempfile.TemporaryDirectory(prefix=f"delivery-{noun}-") as tmp:
         target = out or Path(tmp) / f"{noun}.json"
         child = subprocess.run(
-            child_command(link, target, command, max_bytes),
+            child_command(link, target, command, max_bytes, area),
             env=child_environment(),
             capture_output=True,
             text=True,
@@ -490,6 +499,11 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("link", help="the link to one file on HDX")
     read.add_argument("--out", type=Path, help="write the reading (JSON) here")
     read.add_argument(
+        "--area",
+        help="the id of the HDX file the provider named as the analysed area: a file of the "
+        "same dataset, read as a possible area whatever it is called",
+    )
+    read.add_argument(
         "--in-this-process",
         action="store_true",
         help="do the reading in this process (what the separate process is started with)",
@@ -569,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = ap.parse_args(argv)
     if args.command == "read":
-        return _read(args.link, args.out, args.in_this_process)
+        return _read(args.link, args.out, args.in_this_process, area=args.area)
     if args.command == "layers":
         return _read(args.link, args.out, args.in_this_process, "layers", args.max_bytes)
     if args.command == "preview":

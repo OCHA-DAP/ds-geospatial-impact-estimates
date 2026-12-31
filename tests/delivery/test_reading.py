@@ -300,3 +300,59 @@ def test_a_stored_area_file_is_found_by_the_same_rules(make, events):
     }
     # a kept file is named after its path in storage, not after the local copy
     assert a["skipped"] == [{"name": "far.geojson", "reason": "does not cover the file's extent"}]
+
+
+def test_the_area_file_a_provider_named_is_tried_whatever_it_is_called(make, fake_hdx, events):
+    """A provider picks the analysed area from their dataset's layers. The file they picked is
+    read as the area whatever its name: guessing from names is for when nobody said."""
+    from gie.delivery import job, specification
+
+    files = {
+        "buildings.gpkg": make.buildings("buildings.gpkg", n=60, columns={"damaged": [0, 1] * 30}),
+        "zone.geojson": make.area("zone.geojson", around="buildings"),
+        "far.geojson": make.area("far.geojson", around="elsewhere"),
+    }
+    link, lookup, download = fake_hdx(files)
+    zone, far = "00000002-0000-4000-8000-000000000000", "00000003-0000-4000-8000-000000000000"
+
+    # nobody said: no file beside the product is named like an area, so none is found
+    unnamed = read(link, lookup, download, events)
+    assert unnamed["proposals"]["analysed"]["candidates"] == []
+
+    named = reading.read(link, events=events, area=zone, lookup=lookup, download=download)
+    found = named["proposals"]["analysed"]
+    assert [c["name"] for c in found["candidates"]] == ["zone.geojson"]
+    assert found["candidates"][0]["sha256"] == make.sha256("zone.geojson")
+    assert "named" in found["rule"]
+
+    # and the whole check of a delivery then takes the provider's pick
+    answers = {
+        "event": "open-a",
+        "damage": {"mode": "values", "column": "damaged", "damaged": ["1"], "not_damaged": ["0"],
+                   "not_assessed": []},
+        "analysed": {"mode": "area_file", "hdx_resource": zone},
+        "relation": {"how": "starts"},
+    }  # fmt: skip
+    asked = []
+
+    def reader(link_, area=None):
+        asked.append(area)
+        return reading.read(link_, events=events, area=area, lookup=lookup, download=download)
+
+    item = {"n": 1, "link": link, "answers": answers}
+    result = job.check_one(item, read=reader, build=specification.build)
+    assert asked == [zone] and result["outcome"] == "fits"
+    assert result["spec"]["analysed"]["hdx_resource"] == zone
+
+    # a named file is still checked: one that does not cover the product is not the area
+    off = reading.read(link, events=events, area=far, lookup=lookup, download=download)
+    assert off["proposals"]["analysed"]["candidates"] == []
+    assert off["proposals"]["analysed"]["skipped"] == [
+        {"name": "far.geojson", "reason": "does not cover the file's extent"}
+    ]
+    # and one that is not a file of the same dataset is said to be that
+    stray = "99999999-0000-4000-8000-000000000000"
+    gone = reading.read(link, events=events, area=stray, lookup=lookup, download=download)
+    assert gone["proposals"]["analysed"]["skipped"] == [
+        {"name": stray, "reason": "the area file that was named is not a file of this dataset"}
+    ]

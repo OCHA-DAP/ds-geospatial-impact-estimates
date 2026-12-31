@@ -72,6 +72,12 @@ and the form offers the chosen file's own columns and values. A delivery is stil
 with one layer: a layer picked from a file that holds several is refused on the page, with what
 to do instead.
 
+The check of a delivery changes in one way. It used to consider as the analysed area only the
+files beside the product whose names look like an area ("mask", "aoi", "extent"), so a provider
+who named any other file was refused after submitting. It now reads the file the provider named
+first, whatever it is called, and checks it as before: a file of the same dataset that holds a
+few large areas and covers the product. Going by names stays for when nobody said.
+
 ### Consequences
 
 * Good, because for a file HDX already lists the layers are there when the provider arrives.

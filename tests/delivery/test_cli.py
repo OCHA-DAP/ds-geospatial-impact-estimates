@@ -282,3 +282,27 @@ def test_the_real_listing_child_runs_isolated_and_writes_a_listing(delivery, tmp
         "layers": [],
     }
     assert json.loads(out.read_text())["refused"]["rule"] == "hdx"
+
+
+def test_read_hands_the_area_file_the_provider_named_to_the_process_that_reads(
+    delivery, monkeypatch, tmp_path
+):
+    area = "0000aaaa-0000-4000-8000-000000000002"
+    calls = {}
+
+    def run(cmd, **kw):
+        calls.update(cmd=cmd)
+        Path(cmd[cmd.index("--out") + 1]).write_text(json.dumps(REFUSED_READING))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(delivery.subprocess, "run", run)
+    args = ["read", LINK, "--area", area, "--out", str(tmp_path / "r.json")]
+    assert delivery.main(args) == 0
+    assert calls["cmd"][calls["cmd"].index("--area") + 1] == area
+
+    seen = {}
+    monkeypatch.setattr(
+        delivery.reading, "read", lambda link, area: seen.update(area=area) or REFUSED_READING
+    )
+    assert delivery.main([*args, "--in-this-process"]) == 0
+    assert seen == {"area": area}

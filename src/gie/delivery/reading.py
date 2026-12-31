@@ -83,12 +83,30 @@ def _area_proposal(candidates: list, skipped: list, where: str, what: str) -> di
     }
 
 
-def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, download) -> dict:
-    """Look beside the product for the file that holds the analysed area."""
-    by_name = [s for s in product.siblings if s.is_upload and proposals.is_area_name(s.name)]
+def _analysed(
+    product: hdx.HdxFile,
+    layer: facts.Layer,
+    folder: Path,
+    lookup,
+    download,
+    area: str | None = None,
+) -> dict:
+    """Look beside the product for the file that holds the analysed area. ``area`` is the id of
+    the file the provider named as the area, when they named one: it is tried first, whatever
+    it is called, and checked like any other. A name that looks like an area is only what is
+    gone by when nobody said."""
+    candidates, skipped = [], []
+    asked = [s for s in product.siblings if s.is_upload and s.resource_id == area]
+    if area is not None and not asked:
+        reason = "the area file that was named is not a file of this dataset"
+        skipped.append({"name": area, "reason": reason})
+    by_name = asked + [
+        s
+        for s in product.siblings
+        if s.is_upload and proposals.is_area_name(s.name) and s not in asked
+    ]
     tried = facts.VECTOR | facts.PARQUET
     named = [s for s in by_name if PurePosixPath(s.name).suffix.lower() in tried]
-    candidates, skipped = [], []
     for sibling in by_name:  # "did not look" must never read as "found none"
         if sibling not in named:
             suffix = PurePosixPath(sibling.name).suffix.lower() or "file without an extension"
@@ -117,7 +135,12 @@ def _analysed(product: hdx.HdxFile, layer: facts.Layer, folder: Path, lookup, do
     for sibling in named[AREA_FILES_TRIED:]:
         reason = f"not tried: only the first {AREA_FILES_TRIED} such files are"
         skipped.append({"name": sibling.name, "reason": reason})
-    what = "is named like an analysed area, holds a few large areas and covers this file"
+    how = (
+        "is named like an analysed area"
+        if area is None
+        else "was named as the area, or is named like one"
+    )
+    what = f"{how}, holds a few large areas and covers this file"
     return _area_proposal(candidates, skipped, "beside this one", what)
 
 
@@ -148,10 +171,13 @@ def read(
     link: str,
     *,
     events: dict[str, Event] | None = None,
+    area: str | None = None,
     lookup=hdx.lookup,
     download=hdx.download,
 ) -> dict:
-    """The reading of the HDX file this link points at. Downloads are removed before it returns."""
+    """The reading of the HDX file this link points at. Downloads are removed before it returns.
+    ``area`` is the id of the file the provider named as the analysed area, if they named one:
+    a file of the same dataset, which is then read as a possible area whatever it is called."""
     events = load_events() if events is None else events
     reading: dict = {
         "version": READING_VERSION,
@@ -207,7 +233,7 @@ def read(
             return refused(*no)
         layer = layers[0]
         reading["proposals"] = _propose(
-            layer, events, _analysed(product, layer, folder, lookup, download)
+            layer, events, _analysed(product, layer, folder, lookup, download, area)
         )
     return _plain(reading)
 

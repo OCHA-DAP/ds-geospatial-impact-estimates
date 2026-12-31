@@ -185,11 +185,17 @@ def plan(registry, *, run: str, now: str) -> list[dict]:
 
 
 def check_one(item: dict, *, read, build) -> dict:
-    """What one delivery's file says about its answers. ``read(link)`` returns a reading or
-    raises ReadFailed; ``build(reading, answers)`` returns a specification or raises
+    """What one delivery's file says about its answers. ``read(link)``, or ``read(link, area)``
+    when the answers name an area file, returns a reading or raises ReadFailed;
+    ``build(reading, answers)`` returns a specification or raises
     SpecificationError (gie.delivery.specification.build). This holds no key and no path."""
+    # The file the provider named as the analysed area, if they named one. The reader is told,
+    # so that it reads that file as the area and does not go by what files are called.
+    analysed = item["answers"].get("analysed") if isinstance(item.get("answers"), dict) else None
+    named = analysed.get("hdx_resource") if isinstance(analysed, dict) else None
+    area = named if isinstance(named, str) and analysed.get("mode") == "area_file" else None
     try:
-        reading = read(item["link"])
+        reading = read(item["link"]) if area is None else read(item["link"], area)
     except ReadFailed as e:
         return {"outcome": "error", "reason": str(e)}
     if reading.get("version") != specification.READING_VERSION:
